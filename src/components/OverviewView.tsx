@@ -48,6 +48,7 @@ import {
   fetchCallLogs,
   createCallLog,
   upgradeShopSubscription,
+  getCachedSnapshot,
   BackendShopRecord,
   BackendShopDetails,
   BackendCallLog,
@@ -61,7 +62,7 @@ export type MerchantFilterPill =
   | 'Follow-ups'
   | 'Active'
   | 'Inactive'
-  | 'Pre-plan Limit'
+  | 'Free Plan Limit'
   | 'Pro Plan'
   | 'Shop vs Bills'
   | 'Shop vs Customers'
@@ -82,7 +83,7 @@ export interface MerchantRecord {
   launchedActiveDate: string;
   platform: 'Android' | 'iOS';
   activityToday: 'Active' | 'Inactive';
-  plan: 'Pre-plan' | 'Pro Plan';
+  plan: 'Free Plan' | 'Pre-plan' | 'Pro Plan';
   planExpiry: string;
   paymentStatus: 'Paid' | 'Pending' | 'Trial Active';
   response: 'Positive' | 'Negative' | 'Follow-up';
@@ -210,16 +211,52 @@ export default function OverviewView({
     'Follow-ups',
     'Active',
     'Inactive',
-    'Pre-plan Limit',
+    'Free Plan Limit',
     'Pro Plan',
     'Shop vs Bills',
     'Shop vs Customers',
     'Beauticians vs Bills',
   ];
 
-  // Merchants state loaded from real PostgreSQL backend
-  const [merchants, setMerchants] = useState<MerchantRecord[]>([]);
-  const [loadingShops, setLoadingShops] = useState(true);
+  const mapBackendShopsToMerchants = (realShops: BackendShopRecord[]): MerchantRecord[] =>
+    (realShops || []).map((s) => ({
+      id: s.id,
+      name: s.name,
+      shop: s.shop,
+      phone: s.phone,
+      address: s.location || '—',
+      location: s.city || '—',
+      state: s.state || '—',
+      pincode: '—',
+      registeredDate: s.registeredDate,
+      daysActive: s.daysActive,
+      launchedActiveDate: s.registeredDate,
+      platform: s.platform || 'Android',
+      activityToday: s.activityToday,
+      plan: s.plan,
+      planExpiry: s.planExpiry,
+      paymentStatus: s.paymentStatus,
+      response: s.response || 'Positive',
+      salesQuotaCompleted: s.salesQuotaCompleted || 0,
+      totalRevenue: s.totalRevenue || '₹0',
+      totalCustomers: s.totalCustomers || 0,
+      totalOrders: s.totalOrders || 0,
+      completedOrders: s.completedOrders || 0,
+      pendingOrders: s.pendingOrders || 0,
+      cancelledOrders: s.cancelledOrders || 0,
+      totalBills: s.totalOrders || 0,
+      isIndependentBeautician: s.shop.toLowerCase().includes('makeover') || s.shop.toLowerCase().includes('artistry'),
+      businessCategory: 'Bridal Makeover Studio',
+      gstin: '—',
+      appVersion: 'Shilpi Mobile v1.0',
+    }));
+
+  // Merchants state initialized synchronously from warm cache/localStorage when available
+  const initialShopsCache = getCachedSnapshot<BackendShopRecord[]>('shops');
+  const [merchants, setMerchants] = useState<MerchantRecord[]>(() =>
+    initialShopsCache ? mapBackendShopsToMerchants(initialShopsCache) : []
+  );
+  const [loadingShops, setLoadingShops] = useState(!initialShopsCache);
   const [selectedShopDetails, setSelectedShopDetails] = useState<BackendShopDetails | null>(null);
   const [loadingShopDetails, setLoadingShopDetails] = useState(false);
 
@@ -293,41 +330,9 @@ export default function OverviewView({
   }, [selectedMerchant]);
 
   useEffect(() => {
-    setLoadingShops(true);
     fetchShops().then((realShops) => {
       if (realShops && realShops.length > 0) {
-        const mapped: MerchantRecord[] = realShops.map((s) => ({
-          id: s.id,
-          name: s.name,
-          shop: s.shop,
-          phone: s.phone,
-          address: s.location || '—',
-          location: s.city || '—',
-          state: s.state || '—',
-          pincode: '—',
-          registeredDate: s.registeredDate,
-          daysActive: s.daysActive,
-          launchedActiveDate: s.registeredDate,
-          platform: s.platform || 'Android',
-          activityToday: s.activityToday,
-          plan: s.plan,
-          planExpiry: s.planExpiry,
-          paymentStatus: s.paymentStatus,
-          response: 'Positive',
-          salesQuotaCompleted: s.salesQuotaCompleted,
-          totalRevenue: s.totalRevenue,
-          totalCustomers: s.totalCustomers,
-          totalOrders: s.totalOrders,
-          completedOrders: s.completedOrders,
-          pendingOrders: s.pendingOrders,
-          cancelledOrders: s.cancelledOrders,
-          totalBills: s.totalOrders,
-          isIndependentBeautician: s.shop.toLowerCase().includes('makeover') || s.shop.toLowerCase().includes('artistry'),
-          businessCategory: 'Bridal Makeover Studio',
-          gstin: '—',
-          appVersion: 'Shilpi Mobile v1.0',
-        }));
-        setMerchants(mapped);
+        setMerchants(mapBackendShopsToMerchants(realShops));
       } else {
         setMerchants([]);
       }
@@ -358,8 +363,8 @@ export default function OverviewView({
           return m.activityToday === 'Active';
         case 'Inactive':
           return m.activityToday === 'Inactive';
-        case 'Pre-plan Limit':
-          return m.plan === 'Pre-plan';
+        case 'Free Plan Limit':
+          return m.plan !== 'Pro Plan';
         case 'Pro Plan':
           return m.plan === 'Pro Plan';
         case 'Shop vs Bills':
@@ -456,7 +461,7 @@ export default function OverviewView({
 
     if (ok) {
       const updatedPlanLabel: MerchantRecord['plan'] =
-        upgradePlan.toLowerCase().includes('free') ? 'Pre-plan' : 'Pro Plan';
+        upgradePlan.toLowerCase().includes('free') ? 'Free Plan' : 'Pro Plan';
       setSelectedMerchant((prev) =>
         prev ? { ...prev, plan: updatedPlanLabel, planExpiry: subEnd, paymentStatus: 'Paid' } : null
       );
@@ -1717,8 +1722,8 @@ export default function OverviewView({
           <table className="w-full text-left border-collapse text-xs min-w-[1080px]">
             <thead className="bg-[#faf8f9] border-b border-black/[0.16] text-[#71717a] font-bold text-[11px] uppercase tracking-wider">
               <tr>
-                <th className="py-3.5 px-5">Name (Owner)</th>
-                <th className="py-3.5 px-5">Shop (Touch for Details)</th>
+                <th className="py-3.5 px-5">Name</th>
+                <th className="py-3.5 px-5">Shop</th>
                 <th className="py-3.5 px-4">Phone</th>
                 <th className="py-3.5 px-4">Location</th>
                 <th className="py-3.5 px-4">Registered Date</th>
