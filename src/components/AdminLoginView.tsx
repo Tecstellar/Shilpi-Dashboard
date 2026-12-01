@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import gsap from 'gsap';
 import lottie from 'lottie-web';
 import { Lock, Mail, Eye, EyeOff, ArrowRight, ShieldCheck, Loader2, Check } from 'lucide-react';
+import { prefetchDashboardData } from '@/lib/api';
 
 interface AdminLoginViewProps {
   onSuccess: (user: { email: string; role: string }) => void;
@@ -136,6 +137,7 @@ export default function AdminLoginView({ onSuccess }: AdminLoginViewProps) {
       }
 
       setLoginSuccess(true);
+      const bootstrapPromise = prefetchDashboardData();
       const reducedMotion =
         typeof window !== 'undefined' &&
         window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -159,7 +161,12 @@ export default function AdminLoginView({ onSuccess }: AdminLoginViewProps) {
           { opacity: 0, y: -10, duration: 0.28, ease: 'power2.in' },
           0.18
         );
-        await tl;
+        await Promise.all([
+          tl,
+          Promise.race([bootstrapPromise, new Promise((r) => setTimeout(r, 1200))]),
+        ]);
+      } else {
+        await Promise.race([bootstrapPromise, new Promise((r) => setTimeout(r, 1200))]);
       }
 
       onSuccess(data.user);

@@ -221,23 +221,58 @@ export interface BackendAppBug {
   createdAt: string;
 }
 
-const CLIENT_CACHE_TTL_MS = 60_000;
+const CLIENT_CACHE_TTL_MS = 120_000;
+const STORAGE_CACHE_PREFIX = 'shilpi_cache_v1:';
 const clientCache = new Map<string, { data: any; expiresAt: number }>();
 const inFlight = new Map<string, Promise<any>>();
+
+function readStorageCache<T>(key: string): T | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(STORAGE_CACHE_PREFIX + key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && parsed.expiresAt > Date.now() && parsed.data !== undefined) {
+      clientCache.set(key, { data: parsed.data, expiresAt: parsed.expiresAt });
+      return parsed.data as T;
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return null;
+}
+
+function writeStorageCache(key: string, data: any, expiresAt: number): void {
+  if (typeof window === 'undefined' || data === null || data === undefined) return;
+  try {
+    window.localStorage.setItem(
+      STORAGE_CACHE_PREFIX + key,
+      JSON.stringify({ data, expiresAt })
+    );
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 export function getCachedSnapshot<T>(key: string): T | null {
   const cached = clientCache.get(key);
   if (cached && cached.expiresAt > Date.now()) {
     return cached.data as T;
   }
-  return null;
+  return readStorageCache<T>(key);
+}
+
+function setCachedSnapshot(key: string, data: any): void {
+  if (data === null || data === undefined) return;
+  const expiresAt = Date.now() + CLIENT_CACHE_TTL_MS;
+  clientCache.set(key, { data, expiresAt });
+  writeStorageCache(key, data, expiresAt);
 }
 
 async function fetchWithFastCache<T>(key: string, fetcher: () => Promise<T>): Promise<T> {
-  const now = Date.now();
-  const cached = clientCache.get(key);
-  if (cached && cached.expiresAt > now) {
-    return cached.data as T;
+  const mem = clientCache.get(key);
+  if (mem && mem.expiresAt > Date.now()) {
+    return mem.data as T;
   }
 
   const existing = inFlight.get(key);
@@ -248,7 +283,7 @@ async function fetchWithFastCache<T>(key: string, fetcher: () => Promise<T>): Pr
   const promise = fetcher()
     .then((result) => {
       if (result !== null) {
-        clientCache.set(key, { data: result, expiresAt: Date.now() + CLIENT_CACHE_TTL_MS });
+        setCachedSnapshot(key, result);
       }
       inFlight.delete(key);
       return result;
@@ -455,16 +490,21 @@ export interface BackendCallLog {
   createdAt: string;
 }
 
-export function prefetchDashboardData(): void {
-  void Promise.all([
-    fetchFounderMetrics(),
-    fetchShops(),
-    fetchBookings(),
-    fetchActivityLogs(),
-    fetchIncompleteSignups(),
-    fetchCallLogs(),
-    fetchConsoleUsers(),
-  ]);
+export async function prefetchDashboardData(): Promise<void> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/admin/bootstrap`, { cache: 'no-store' });
+    if (!res.ok) return;
+    const json = await res.json();
+    const d = json?.data;
+    if (!d) return;
+    if (d.metrics) setCachedSnapshot('founder-metrics', d.metrics);
+    if (Array.isArray(d.shops)) setCachedSnapshot('shops', d.shops);
+    if (Array.isArray(d.bookings)) setCachedSnapshot('bookings', d.bookings);
+    if (Array.isArray(d.activityLogs)) setCachedSnapshot('activity-logs', d.activityLogs);
+    if (Array.isArray(d.deletedUsers)) setCachedSnapshot('deleted-users', d.deletedUsers);
+  } catch {
+    // Ignore transient bootstrap failures; individual views will still fetch on mount
+  }
 }
 
 export async function updateShopAccount(

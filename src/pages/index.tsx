@@ -80,9 +80,12 @@ export default function ShilpiAdminDashboard() {
         if (res.ok) {
           const data = await res.json();
           if (data?.authenticated && data?.user) {
+            await Promise.race([
+              prefetchDashboardData(),
+              new Promise((r) => setTimeout(r, 800)),
+            ]);
             setAdminUser(data.user);
             applyFirstAllowedSection(data.user);
-            prefetchDashboardData();
           }
         }
       })

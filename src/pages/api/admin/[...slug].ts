@@ -5,6 +5,7 @@ const BACKEND_URL = process.env.BACKEND_INTERNAL_URL || 'http://localhost:4000/a
 const ADMIN_API_KEY = process.env.ADMIN_API_KEY || '';
 
 const ALLOWED_GET_PATHS = new Set([
+  'bootstrap',
   'founder-metrics',
   'shops',
   'bookings',
