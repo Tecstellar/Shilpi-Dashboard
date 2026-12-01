@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import gsap from 'gsap';
 import lottie from 'lottie-web';
-import { Lock, Mail, Eye, EyeOff, ArrowUpRight, ShieldCheck, LogIn, Loader2 } from 'lucide-react';
+import { Lock, Mail, Eye, EyeOff, ArrowRight, ShieldCheck, Loader2, Check } from 'lucide-react';
 
 interface AdminLoginViewProps {
   onSuccess: (user: { email: string; role: string }) => void;
@@ -13,6 +13,7 @@ export default function AdminLoginView({ onSuccess }: AdminLoginViewProps) {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [loginSuccess, setLoginSuccess] = useState(false);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -134,6 +135,33 @@ export default function AdminLoginView({ onSuccess }: AdminLoginViewProps) {
         return;
       }
 
+      setLoginSuccess(true);
+      const reducedMotion =
+        typeof window !== 'undefined' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      if (!reducedMotion && containerRef.current && cardRef.current) {
+        const tl = gsap.timeline();
+        if (sheenRef.current) {
+          tl.fromTo(
+            sheenRef.current,
+            { xPercent: -120, opacity: 0.7 },
+            { xPercent: 200, opacity: 0, duration: 0.35, ease: 'power2.out' },
+            0
+          );
+        }
+        tl.to(
+          cardRef.current,
+          { scale: 1.015, duration: 0.16, ease: 'power2.out' },
+          0
+        ).to(
+          containerRef.current,
+          { opacity: 0, y: -10, duration: 0.28, ease: 'power2.in' },
+          0.18
+        );
+        await tl;
+      }
+
       onSuccess(data.user);
     } catch {
       setError('Unable to reach authentication service.');
@@ -202,20 +230,20 @@ export default function AdminLoginView({ onSuccess }: AdminLoginViewProps) {
             />
           </div>
 
-          {/* Elevated Sign-In Card */}
+          {/* Bold & Sharp Elevated Sign-In Card */}
           <div
             ref={cardRef}
-            className="login-card bg-white rounded-2xl p-7 sm:p-8 border border-black/[0.18] shadow-[0_20px_50px_-16px_rgba(18,18,20,0.1)]"
+            className="login-card relative bg-white rounded-xl p-7 sm:p-8 border-2 border-[#121214] shadow-[6px_6px_0px_0px_#e8276b,0_20px_45px_-18px_rgba(18,18,20,0.2)]"
           >
-            <div className="login-stagger flex items-center gap-3 mb-6 pb-4 border-b border-black/[0.12]">
-              <div className="w-9 h-9 rounded-xl bg-[#ffeef4] border border-[#e8276b]/30 text-[#e8276b] flex items-center justify-center shrink-0">
-                <ShieldCheck className="w-4 h-4" />
+            <div className="login-stagger flex items-center gap-3 mb-6 pb-4 border-b-2 border-[#121214]/15">
+              <div className="w-10 h-10 rounded-lg bg-[#ffeef4] border-2 border-[#e8276b] text-[#e8276b] flex items-center justify-center shrink-0">
+                <ShieldCheck className="w-5 h-5" />
               </div>
               <div>
-                <h1 className="text-xl font-bold text-[#121214] tracking-tight leading-tight">
+                <h1 className="text-xl font-extrabold text-[#121214] tracking-tight leading-tight">
                   Welcome back
                 </h1>
-                <p className="text-xs text-[#71717a] mt-0.5">
+                <p className="text-xs font-medium text-[#3f3f46] mt-0.5">
                   Sign in to your account
                 </p>
               </div>
@@ -224,11 +252,11 @@ export default function AdminLoginView({ onSuccess }: AdminLoginViewProps) {
             <form onSubmit={handleSubmit} className="space-y-4">
               {/* Email */}
               <div className="login-stagger">
-                <label className="block text-xs font-semibold text-[#121214] mb-1.5">
+                <label className="block text-xs font-bold text-[#121214] mb-1.5">
                   Email Address
                 </label>
                 <div className="relative">
-                  <Mail className="w-4 h-4 text-[#71717a] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Mail className="w-4 h-4 text-[#3f3f46] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="email"
                     required
@@ -236,18 +264,18 @@ export default function AdminLoginView({ onSuccess }: AdminLoginViewProps) {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="name@company.com"
-                    className="w-full h-11 pl-10 pr-3.5 text-sm bg-[#faf8f9] border border-black/[0.18] rounded-xl text-[#121214] placeholder-[#71717a]/75 focus:outline-none focus:border-[#e8276b] focus:bg-white transition-all"
+                    className="w-full h-11 pl-10 pr-3.5 text-sm font-medium bg-[#faf8f9] border-[1.5px] border-[#121214]/30 rounded-lg text-[#121214] placeholder-[#71717a] focus:outline-none focus:border-[#e8276b] focus:ring-2 focus:ring-[#e8276b]/15 focus:bg-white transition-all"
                   />
                 </div>
               </div>
 
               {/* Password */}
               <div className="login-stagger">
-                <label className="block text-xs font-semibold text-[#121214] mb-1.5">
+                <label className="block text-xs font-bold text-[#121214] mb-1.5">
                   Password
                 </label>
                 <div className="relative">
-                  <Lock className="w-4 h-4 text-[#71717a] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Lock className="w-4 h-4 text-[#3f3f46] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type={showPassword ? 'text' : 'password'}
                     required
@@ -255,12 +283,12 @@ export default function AdminLoginView({ onSuccess }: AdminLoginViewProps) {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Enter your password"
-                    className="w-full h-11 pl-10 pr-10 text-sm bg-[#faf8f9] border border-black/[0.18] rounded-xl text-[#121214] placeholder-[#71717a]/75 focus:outline-none focus:border-[#e8276b] focus:bg-white transition-all"
+                    className="w-full h-11 pl-10 pr-10 text-sm font-medium bg-[#faf8f9] border-[1.5px] border-[#121214]/30 rounded-lg text-[#121214] placeholder-[#71717a] focus:outline-none focus:border-[#e8276b] focus:ring-2 focus:ring-[#e8276b]/15 focus:bg-white transition-all"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((prev) => !prev)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#71717a] hover:text-[#121214] p-1 transition-colors"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#3f3f46] hover:text-[#121214] p-1 transition-colors"
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -270,33 +298,34 @@ export default function AdminLoginView({ onSuccess }: AdminLoginViewProps) {
 
               {/* Inline Error */}
               {error && (
-                <div className="px-3.5 py-2.5 rounded-xl bg-[#ffeef4] border border-[#e8276b]/35 text-xs font-semibold text-[#a50f45]">
+                <div className="px-3.5 py-2.5 rounded-lg bg-[#ffeef4] border-[1.5px] border-[#e8276b] text-xs font-bold text-[#a50f45]">
                   {error}
                 </div>
               )}
 
-              {/* Submit Button */}
+              {/* Single-Icon Premium Submit Button */}
               <button
                 ref={btnRef}
                 type="submit"
                 disabled={submitting}
                 onClick={triggerButtonClickAnimation}
-                className="login-stagger relative overflow-hidden group w-full h-12 mt-2 rounded-xl bg-gradient-to-r from-[#d61a5b] via-[#e8276b] to-[#b80f4b] hover:from-[#c41452] hover:to-[#9c0b3e] disabled:opacity-60 text-white text-sm font-semibold flex items-center justify-between px-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_12px_26px_-8px_rgba(232,39,107,0.55)] hover:-translate-y-[1px] transition-all"
+                className="login-stagger relative overflow-hidden group w-full h-12 mt-3 rounded-lg bg-gradient-to-r from-[#e8276b] via-[#d61a5b] to-[#a50f45] hover:from-[#ff387d] hover:via-[#e8276b] hover:to-[#b80f4b] disabled:opacity-75 text-white text-sm font-bold tracking-wide flex items-center justify-center gap-2.5 border-[1.5px] border-[#121214] shadow-[0_4px_0_0_#121214] hover:shadow-[0_6px_0_0_#121214] hover:-translate-y-[2px] active:translate-y-[2px] active:shadow-[0_1px_0_0_#121214] transition-all"
               >
                 <span
                   ref={sheenRef}
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-white/40 to-transparent skew-x-[-20deg] opacity-0"
+                  className="pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-white/45 to-transparent skew-x-[-20deg] opacity-0"
                 />
-                <span className="relative z-10 w-7 h-7 rounded-lg bg-white/15 border border-white/20 flex items-center justify-center">
-                  <LogIn className="w-3.5 h-3.5" />
+                <span className="relative z-10">
+                  {loginSuccess ? 'Entering Dashboard...' : submitting ? 'Signing in...' : 'Sign In'}
                 </span>
-                <span className="relative z-10">{submitting ? 'Signing in...' : 'Sign In'}</span>
-                <span className="relative z-10 w-7 h-7 rounded-lg bg-white/15 border border-white/20 flex items-center justify-center group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform">
-                  {submitting ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <span className="relative z-10 inline-flex items-center justify-center transition-transform duration-200 group-hover:translate-x-1">
+                  {loginSuccess ? (
+                    <Check className="w-4 h-4" />
+                  ) : submitting ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
                   ) : (
-                    <ArrowUpRight className="w-3.5 h-3.5" />
+                    <ArrowRight className="w-4 h-4" />
                   )}
                 </span>
               </button>
