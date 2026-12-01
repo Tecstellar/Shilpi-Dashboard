@@ -287,7 +287,13 @@ export default function ShilpiAdminDashboard() {
             ) : activeSection === 'app-bugs' ? (
               <AppBugsView />
             ) : activeSection === 'shop-analytics' || activeSection === 'shop-directory' || activeSection === 'subscription-quarters' ? (
-              <SubscriptionQuartersView />
+              <SubscriptionQuartersView
+                mode={activeSection}
+                onViewShop={(shopId) => {
+                  setSelectedOverviewShopId(shopId);
+                  setActiveSection('overview');
+                }}
+              />
             ) : activeSection === 'activity-logs' ? (
               <ActivityLogsView />
             ) : activeSection === 'user-details' ? (

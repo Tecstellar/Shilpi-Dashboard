@@ -151,15 +151,9 @@ export const IncompleteSignupsView: React.FC = () => {
       <div className="bg-white rounded-2xl p-5 border border-black/[0.16] shadow-[0_1px_3px_rgba(0,0,0,0.04)] space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#71717a] animate-pulse" />
-              <h1 className="text-xl sm:text-2xl font-black text-[#121214] tracking-tight">
-                Incomplete Signups
-              </h1>
-              <span className="px-2.5 py-0.5 rounded-full bg-black/[0.04] text-[#121214] border border-black/[0.12] text-[10px] font-extrabold uppercase tracking-wider">
-                Funnel Recovery
-              </span>
-            </div>
+            <h1 className="text-xl sm:text-2xl font-black text-[#121214] tracking-tight">
+              Incomplete Signups
+            </h1>
             <p className="text-xs sm:text-sm text-[#71717a] mt-1">
               Users who initiated phone authentication but dropped off during OTP verification or session expiry.
             </p>

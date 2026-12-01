@@ -52,7 +52,7 @@ export const ShopHealthAnalyticsView: React.FC = () => {
         return {
           id: s.id,
           shopName: s.businessName || s.ownerName || s.shop || 'Shilpi Studio',
-          category: 'Bridal Studio & Salon',
+          category: 'Bridal & Beauty Studio',
           city: s.city || '—',
           healthScore: score,
           vitality: vit,
@@ -134,7 +134,7 @@ export const ShopHealthAnalyticsView: React.FC = () => {
                 Shop Health Analytics
               </h1>
               <span className="px-2.5 py-0.5 rounded-full bg-[#ffeef4] text-[#e8276b] border border-[#e8276b]/25 text-[10px] font-extrabold uppercase tracking-wider">
-                Salon Vitality & Bugs
+                Studio Vitality & Bugs
               </span>
             </div>
             <p className="text-xs sm:text-sm text-[#71717a] mt-1">
@@ -213,7 +213,7 @@ export const ShopHealthAnalyticsView: React.FC = () => {
           </div>
           <div className="text-2xl font-black text-[#e8276b]">{kpis.thrivingAndActive.toLocaleString()}</div>
           <div className="text-[11px] text-[#e8276b]/80 mt-1">
-            {((kpis.thrivingAndActive / kpis.totalShops) * 100).toFixed(1)}% healthy salons
+            {kpis.totalShops > 0 ? ((kpis.thrivingAndActive / kpis.totalShops) * 100).toFixed(1) : '0.0'}% healthy beauty studios
           </div>
         </div>
 

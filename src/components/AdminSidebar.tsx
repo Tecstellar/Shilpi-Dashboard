@@ -88,7 +88,7 @@ export const ADMIN_NAV_GROUPS: NavGroup[] = [
     title: 'Audience & Health',
     items: [
       { id: 'customer-tagging', label: 'Customer Tracking', icon: Tag },
-      { id: 'incomplete-signups', label: 'Incomplete Signups', icon: UserX, badge: 'Live' },
+      { id: 'incomplete-signups', label: 'Incomplete Signups', icon: UserX },
       { id: 'deleted-users', label: 'Deleted Users', icon: Trash2 },
       {
         id: 'app-activity',

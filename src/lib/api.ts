@@ -221,9 +221,17 @@ export interface BackendAppBug {
   createdAt: string;
 }
 
-const CLIENT_CACHE_TTL_MS = 30_000;
+const CLIENT_CACHE_TTL_MS = 60_000;
 const clientCache = new Map<string, { data: any; expiresAt: number }>();
 const inFlight = new Map<string, Promise<any>>();
+
+export function getCachedSnapshot<T>(key: string): T | null {
+  const cached = clientCache.get(key);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.data as T;
+  }
+  return null;
+}
 
 async function fetchWithFastCache<T>(key: string, fetcher: () => Promise<T>): Promise<T> {
   const now = Date.now();
@@ -453,7 +461,58 @@ export function prefetchDashboardData(): void {
     fetchShops(),
     fetchBookings(),
     fetchActivityLogs(),
+    fetchIncompleteSignups(),
+    fetchCallLogs(),
+    fetchConsoleUsers(),
   ]);
+}
+
+export async function updateShopAccount(
+  shopId: string,
+  payload: {
+    businessName?: string;
+    ownerName?: string;
+    phone?: string;
+    city?: string;
+    plan?: 'Free Plan' | 'Pro Plan';
+  }
+): Promise<{ success: boolean; message?: string }> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/admin/shops/${encodeURIComponent(shopId)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (res.ok) {
+      clientCache.delete('shops');
+      clientCache.delete('founder-metrics');
+      clientCache.delete('activity-logs');
+    }
+    return { success: res.ok, message: json.message };
+  } catch {
+    return { success: false, message: 'Network error while updating studio account.' };
+  }
+}
+
+export async function deleteShopAccount(
+  shopId: string
+): Promise<{ success: boolean; message?: string }> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/admin/shops/${encodeURIComponent(shopId)}`, {
+      method: 'DELETE',
+    });
+    const json = await res.json().catch(() => ({}));
+    if (res.ok) {
+      clientCache.delete('shops');
+      clientCache.delete('founder-metrics');
+      clientCache.delete('deleted-users');
+      clientCache.delete('activity-logs');
+    }
+    return { success: res.ok, message: json.message };
+  } catch {
+    return { success: false, message: 'Network error while deleting studio account.' };
+  }
 }
 
 export async function fetchConsoleUsers(): Promise<BackendConsoleUser[]> {

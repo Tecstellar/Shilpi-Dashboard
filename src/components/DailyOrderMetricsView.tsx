@@ -175,7 +175,7 @@ export default function DailyOrderMetricsView() {
         <div>
           <h1 className="text-xl sm:text-2xl font-extrabold text-[#121214] tracking-tight">Daily Order Metrics</h1>
           <p className="text-xs text-[#71717a] mt-0.5">
-            Monitor transaction volumes, payment rails (Cash vs UPI/Online), outstanding customer dues, and gross salon billings.
+            Monitor transaction volumes, payment rails (Cash vs UPI/Online), outstanding customer dues, and gross beauty studio billings.
           </p>
         </div>
 

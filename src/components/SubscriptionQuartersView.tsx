@@ -3,8 +3,6 @@ import {
   Store,
   Calendar,
   MapPin,
-  Filter,
-  CheckCircle2,
   AlertTriangle,
   Crown,
   Search,
@@ -12,16 +10,10 @@ import {
   ArrowUpDown,
   ShoppingBag,
   Sparkles,
-  ChevronDown,
+  CheckCircle2,
+  Eye,
 } from 'lucide-react';
-import { fetchShops, BackendShopRecord } from '@/lib/api';
-
-export type QuotaStatusFilter =
-  | 'All'
-  | 'Free Tier Active'
-  | 'Nearing Limit 50-99'
-  | 'Pro Required'
-  | 'Pro Plan Active';
+import { fetchShops, getCachedSnapshot, BackendShopRecord } from '@/lib/api';
 
 export interface ShopQuotaRecord {
   id: string;
@@ -30,96 +22,96 @@ export interface ShopQuotaRecord {
   location: string;
   city: string;
   registrationDate: string;
-  registrationDateIso: string; // for date targeting
-  ordersDone: number; // completed orders
-  freeQuotaLimit: number; // 100 free orders limit
+  registrationDateIso: string;
+  ordersDone: number;
+  totalRevenue: string;
+  totalRevenueNumeric: number;
+  freeQuotaLimit: number;
   plan: 'Free Plan' | 'Pro Plan';
   daysAgo: number;
 }
 
-export const SubscriptionQuartersView: React.FC = () => {
-  const [records, setRecords] = useState<ShopQuotaRecord[]>([]);
-  const [loading, setLoading] = useState(true);
+export interface SubscriptionQuartersViewProps {
+  mode?: 'shop-analytics' | 'shop-directory' | 'subscription-quarters' | string;
+  onViewShop?: (shopId: string) => void;
+}
+
+function mapShopsToQuota(realShops: BackendShopRecord[]): ShopQuotaRecord[] {
+  return (realShops || []).map((s) => ({
+    id: s.id,
+    shopName: s.shop || s.businessName || 'Shilpi Studio',
+    ownerName: s.name || s.ownerName || 'Studio Owner',
+    location: s.location,
+    city: s.city,
+    registrationDate: s.registeredDate,
+    registrationDateIso: s.registeredDateIso,
+    ordersDone: s.totalOrders ?? s.totalBookings ?? 0,
+    totalRevenue: s.totalRevenue || '₹0',
+    totalRevenueNumeric: s.totalRevenueNumeric ?? s.totalRevenueINR ?? 0,
+    freeQuotaLimit: 100,
+    plan: s.plan === 'Pro Plan' ? 'Pro Plan' : 'Free Plan',
+    daysAgo: s.daysActive,
+  }));
+}
+
+export const SubscriptionQuartersView: React.FC<SubscriptionQuartersViewProps> = ({
+  mode = 'subscription-quarters',
+  onViewShop,
+}) => {
+  const initialCached = getCachedSnapshot<BackendShopRecord[]>('shops');
+  const [records, setRecords] = useState<ShopQuotaRecord[]>(() =>
+    initialCached ? mapShopsToQuota(initialCached) : []
+  );
+  const [loading, setLoading] = useState(!initialCached);
 
   useEffect(() => {
-    setLoading(true);
     fetchShops().then((realShops) => {
-      const mapped: ShopQuotaRecord[] = (realShops || []).map((s) => ({
-        id: s.id,
-        shopName: s.shop,
-        ownerName: s.name,
-        location: s.location,
-        city: s.city,
-        registrationDate: s.registeredDate,
-        registrationDateIso: s.registeredDateIso,
-        ordersDone: s.totalOrders,
-        freeQuotaLimit: 100,
-        plan: s.plan === 'Pro Plan' ? 'Pro Plan' : 'Free Plan',
-        daysAgo: s.daysActive,
-      }));
-      setRecords(mapped);
+      setRecords(mapShopsToQuota(realShops || []));
       setLoading(false);
     });
   }, []);
 
-  // Preset filter state
-  const [datePreset, setDatePreset] = useState<'All' | 'Today' | 'Yesterday' | '7days' | '30days'>('All');
   const [exactRegDate, setExactRegDate] = useState<string>('');
   const [selectedCity, setSelectedCity] = useState<string>('All');
-  const [selectedQuotaPill, setSelectedQuotaPill] = useState<QuotaStatusFilter>('All');
   const [sortBy, setSortBy] = useState<'mostSales' | 'fewestSales' | 'oldestToNewest'>('mostSales');
   const [searchQuery, setSearchQuery] = useState('');
   const [exportNotice, setExportNotice] = useState<string>('');
 
-  // Unique cities list
+  const pageTitle =
+    mode === 'shop-analytics'
+      ? 'Shop Analytics'
+      : mode === 'shop-directory'
+      ? 'Shop Directory'
+      : 'Subscription and Quarters';
+
   const cities = useMemo(() => {
-    return Array.from(new Set(records.map((r) => r.city))).sort();
+    return Array.from(new Set(records.map((r) => r.city).filter(Boolean))).sort();
   }, [records]);
 
-  // Filtered dataset
   const filteredRecords = useMemo(() => {
-    return records.filter((rec) => {
-      // Date preset
-      if (datePreset === 'Today' && rec.daysAgo !== 0) return false;
-      if (datePreset === 'Yesterday' && rec.daysAgo !== 1) return false;
-      if (datePreset === '7days' && rec.daysAgo > 7) return false;
-      if (datePreset === '30days' && rec.daysAgo > 30) return false;
+    return records
+      .filter((rec) => {
+        if (exactRegDate && rec.registrationDateIso !== exactRegDate) return false;
+        if (selectedCity !== 'All' && rec.city !== selectedCity) return false;
 
-      // Exact registration date
-      if (exactRegDate && rec.registrationDateIso !== exactRegDate) return false;
+        if (searchQuery.trim()) {
+          const q = searchQuery.toLowerCase();
+          const matchesShop = rec.shopName.toLowerCase().includes(q);
+          const matchesOwner = rec.ownerName.toLowerCase().includes(q);
+          const matchesLocation = rec.location.toLowerCase().includes(q);
+          const matchesCity = rec.city.toLowerCase().includes(q);
+          if (!matchesShop && !matchesOwner && !matchesLocation && !matchesCity) return false;
+        }
 
-      // City filter
-      if (selectedCity !== 'All' && rec.city !== selectedCity) return false;
+        return true;
+      })
+      .sort((a, b) => {
+        if (sortBy === 'mostSales') return b.ordersDone - a.ordersDone;
+        if (sortBy === 'fewestSales') return a.ordersDone - b.ordersDone;
+        return new Date(a.registrationDateIso).getTime() - new Date(b.registrationDateIso).getTime();
+      });
+  }, [records, exactRegDate, selectedCity, sortBy, searchQuery]);
 
-      // Quota Status Pill Filter
-      if (selectedQuotaPill === 'Free Tier Active' && rec.plan !== 'Free Plan') return false;
-      if (selectedQuotaPill === 'Pro Plan Active' && rec.plan !== 'Pro Plan') return false;
-      if (selectedQuotaPill === 'Nearing Limit 50-99') {
-        if (rec.plan === 'Pro Plan' || rec.ordersDone < 50 || rec.ordersDone >= 100) return false;
-      }
-      if (selectedQuotaPill === 'Pro Required') {
-        if (rec.plan === 'Pro Plan' || rec.ordersDone < 100) return false;
-      }
-
-      // Search query
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        const matchesShop = rec.shopName.toLowerCase().includes(q);
-        const matchesOwner = rec.ownerName.toLowerCase().includes(q);
-        const matchesLocation = rec.location.toLowerCase().includes(q);
-        const matchesCity = rec.city.toLowerCase().includes(q);
-        if (!matchesShop && !matchesOwner && !matchesLocation && !matchesCity) return false;
-      }
-
-      return true;
-    }).sort((a, b) => {
-      if (sortBy === 'mostSales') return b.ordersDone - a.ordersDone;
-      if (sortBy === 'fewestSales') return a.ordersDone - b.ordersDone;
-      return new Date(a.registrationDateIso).getTime() - new Date(b.registrationDateIso).getTime();
-    });
-  }, [datePreset, exactRegDate, selectedCity, selectedQuotaPill, sortBy, searchQuery]);
-
-  // Aggregate KPI Calculations
   const kpis = useMemo(() => {
     const totalRegistered = records.length;
     const freeTierActive = records.filter((r) => r.plan === 'Free Plan').length;
@@ -141,27 +133,35 @@ export const SubscriptionQuartersView: React.FC = () => {
   }, [records]);
 
   const handleExportCSV = () => {
-    setExportNotice('Exporting Shop Quota & Subscriptions ledger to CSV...');
+    setExportNotice('Exporting Studio Quota and Subscriptions ledger to CSV...');
     setTimeout(() => {
-      const headers = 'Shop Name,Owner,Location,City,Registration Date,Orders Done,Quota Progress,Sales Left,Plan Status\n';
+      const headers =
+        'Shop Name,Owner,Location,City,Registration Date,Sales Done,100 Free Quarter Progress,Sales Left,Plan Status,Bills\n';
       const rows = filteredRecords
         .map((r) => {
           const salesLeft = r.plan === 'Pro Plan' ? 'Unlimited (Pro)' : Math.max(0, 100 - r.ordersDone);
-          const planStatus = r.plan === 'Pro Plan' ? 'Pro Plan Active' : r.ordersDone >= 100 ? 'Pro Required' : r.ordersDone >= 50 ? 'Nearing Limit' : 'Free Tier Active';
-          return `"${r.shopName}","${r.ownerName}","${r.location}","${r.city}","${r.registrationDate}","${r.ordersDone}","${r.ordersDone}/100","${salesLeft}","${planStatus}"`;
+          const planStatus =
+            r.plan === 'Pro Plan'
+              ? 'Pro Plan Active'
+              : r.ordersDone >= 100
+              ? 'Pro Required'
+              : r.ordersDone >= 50
+              ? 'Nearing Limit'
+              : 'Free Tier Active';
+          return `"${r.shopName}","${r.ownerName}","${r.location}","${r.city}","${r.registrationDate}","${r.totalRevenue}","${r.ordersDone}/100","${salesLeft}","${planStatus}","${r.ordersDone}"`;
         })
         .join('\n');
       const blob = new Blob([headers + rows], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `Shilpi_Shop_Quotas_${new Date().toISOString().split('T')[0]}.csv`;
+      link.download = `Shilpi_Studio_Quotas_${new Date().toISOString().split('T')[0]}.csv`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
-      setExportNotice('Shop Quota export complete!');
+      setExportNotice('Studio Quota export complete!');
       setTimeout(() => setExportNotice(''), 3000);
-    }, 500);
+    }, 400);
   };
 
   return (
@@ -170,17 +170,11 @@ export const SubscriptionQuartersView: React.FC = () => {
       <div className="bg-white rounded-2xl p-5 border border-black/[0.16] shadow-[0_1px_3px_rgba(0,0,0,0.04)] space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#e8276b] animate-pulse" />
-              <h1 className="text-xl sm:text-2xl font-black text-[#121214] tracking-tight">
-                Subscription and Order Quotas
-              </h1>
-              <span className="px-2.5 py-0.5 rounded-full bg-[#ffeef4] text-[#e8276b] border border-[#e8276b]/30 text-[10px] font-extrabold uppercase tracking-wider">
-                100 Free Bills Enforcement
-              </span>
-            </div>
+            <h1 className="text-xl sm:text-2xl font-black text-[#121214] tracking-tight">
+              {pageTitle}
+            </h1>
             <p className="text-xs sm:text-sm text-[#71717a] mt-1">
-              Monitors free billing limits, saloons approaching quota exhaustion, and converts high-volume merchants to Pro subscriptions.
+              All time data for registered beauty studios, 100 free sales progress, remaining quota, and plan upgrades.
             </p>
           </div>
 
@@ -190,85 +184,22 @@ export const SubscriptionQuartersView: React.FC = () => {
             className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-gradient-to-r from-[#ff4f76] via-[#e8276b] to-[#b80f4b] rounded-xl shadow-sm shadow-[#e8276b]/20 hover:opacity-95 transition-all self-start lg:self-auto"
           >
             <Download className="w-3.5 h-3.5 text-white" />
-            <span>Export Quota Ledger</span>
+            <span>Export CSV</span>
           </button>
         </div>
 
-        {/* Date Presets, Exact Registration Date, City Filter & Sorting */}
+        {/* Filter Row: Single Date Picker, City, Sort, Search */}
         <div className="pt-3 border-t border-black/[0.16] flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-2 flex-wrap">
-            {/* Filter Presets: All, Today, Yesterday, Last 7 Days, Last 30 Days */}
-            <div className="flex items-center gap-1 bg-[#faf8f9] p-1 rounded-xl border border-black/[0.16] text-xs">
-              <span className="text-[11px] font-bold text-[#71717a] px-2 flex items-center gap-1">
-                <Calendar className="w-3 h-3 text-[#e8276b]" /> Presets:
-              </span>
-              <button
-                type="button"
-                onClick={() => { setDatePreset('All'); setExactRegDate(''); }}
-                className={`px-2.5 py-1 rounded-lg font-bold transition-all ${
-                  datePreset === 'All' && !exactRegDate
-                    ? 'bg-white text-[#121214] shadow-sm'
-                    : 'text-[#71717a] hover:text-[#121214]'
-                }`}
-              >
-                All
-              </button>
-              <button
-                type="button"
-                onClick={() => { setDatePreset('Today'); setExactRegDate(''); }}
-                className={`px-2.5 py-1 rounded-lg font-bold transition-all ${
-                  datePreset === 'Today'
-                    ? 'bg-white text-[#121214] shadow-sm'
-                    : 'text-[#71717a] hover:text-[#121214]'
-                }`}
-              >
-                Today
-              </button>
-              <button
-                type="button"
-                onClick={() => { setDatePreset('Yesterday'); setExactRegDate(''); }}
-                className={`px-2.5 py-1 rounded-lg font-bold transition-all ${
-                  datePreset === 'Yesterday'
-                    ? 'bg-white text-[#121214] shadow-sm'
-                    : 'text-[#71717a] hover:text-[#121214]'
-                }`}
-              >
-                Yesterday
-              </button>
-              <button
-                type="button"
-                onClick={() => { setDatePreset('7days'); setExactRegDate(''); }}
-                className={`px-2.5 py-1 rounded-lg font-bold transition-all ${
-                  datePreset === '7days'
-                    ? 'bg-white text-[#121214] shadow-sm'
-                    : 'text-[#71717a] hover:text-[#121214]'
-                }`}
-              >
-                Last 7 Days
-              </button>
-              <button
-                type="button"
-                onClick={() => { setDatePreset('30days'); setExactRegDate(''); }}
-                className={`px-2.5 py-1 rounded-lg font-bold transition-all ${
-                  datePreset === '30days'
-                    ? 'bg-white text-[#121214] shadow-sm'
-                    : 'text-[#71717a] hover:text-[#121214]'
-                }`}
-              >
-                Last 30 Days
-              </button>
-            </div>
-
-            {/* Exact Registration Date Picker */}
+          <div className="flex items-center gap-2.5 flex-wrap">
+            {/* Single Date Picker */}
             <div className="flex items-center gap-1.5 bg-[#faf8f9] px-3 py-1.5 rounded-xl border border-black/[0.16] text-xs">
-              <span className="text-[#71717a] font-medium">Exact Date:</span>
+              <Calendar className="w-3.5 h-3.5 text-[#e8276b]" />
+              <span className="text-[#71717a] font-medium">Date:</span>
               <input
                 type="date"
+                aria-label="Filter by Registration Date"
                 value={exactRegDate}
-                onChange={(e) => {
-                  setExactRegDate(e.target.value);
-                  setDatePreset('All');
-                }}
+                onChange={(e) => setExactRegDate(e.target.value)}
                 className="bg-transparent text-xs font-bold text-[#121214] outline-none cursor-pointer"
               />
               {exactRegDate && (
@@ -282,7 +213,7 @@ export const SubscriptionQuartersView: React.FC = () => {
               )}
             </div>
 
-            {/* City-wise Filter */}
+            {/* City Filter */}
             <div className="flex items-center gap-2 bg-[#faf8f9] px-3 py-1.5 rounded-xl border border-black/[0.16] text-xs">
               <MapPin className="w-3.5 h-3.5 text-[#e8276b]" />
               <span className="font-medium text-[#71717a]">City:</span>
@@ -294,7 +225,9 @@ export const SubscriptionQuartersView: React.FC = () => {
               >
                 <option value="All">All Cities</option>
                 {cities.map((c) => (
-                  <option key={c} value={c}>{c}</option>
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
                 ))}
               </select>
             </div>
@@ -321,7 +254,7 @@ export const SubscriptionQuartersView: React.FC = () => {
             <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#71717a]" />
             <input
               type="text"
-              placeholder="Search shop, owner, area..."
+              placeholder="Search studio, owner, area..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full pl-9 pr-3 py-1.5 text-xs bg-[#faf8f9] border border-black/[0.16] rounded-xl outline-none focus:border-[#e8276b] focus:bg-white transition-all text-[#121214]"
@@ -329,60 +262,29 @@ export const SubscriptionQuartersView: React.FC = () => {
           </div>
         </div>
 
-        {/* Filter Pills: All Quota Status, Free Tier Active, Nearing Limit 50-99, Pro Required, Pro Plan Active */}
-        <div className="pt-2 flex items-center gap-2 flex-wrap text-xs">
-          <span className="font-bold text-[#71717a] text-[11px] uppercase tracking-wider">
-            Quota Status:
-          </span>
-          {(
-            [
-              'All',
-              'Free Tier Active',
-              'Nearing Limit 50-99',
-              'Pro Required',
-              'Pro Plan Active',
-            ] as QuotaStatusFilter[]
-          ).map((pill) => (
-            <button
-              key={pill}
-              type="button"
-              onClick={() => setSelectedQuotaPill(pill)}
-              className={`px-3 py-1 rounded-full text-xs font-bold transition-all border ${
-                selectedQuotaPill === pill
-                  ? 'bg-[#121214] text-white border-[#121214] shadow-sm'
-                  : 'bg-white text-[#71717a] border-black/[0.16] hover:border-black/[0.2] hover:text-[#121214]'
-              }`}
-            >
-              {pill}
-            </button>
-          ))}
-        </div>
-
         {exportNotice && (
-          <div className="p-2.5 rounded-xl bg-[#ffeef4] text-[#e8276b] text-xs font-bold border border-[#e8276b]/25 flex items-center gap-2 animate-in fade-in">
+          <div className="p-2.5 rounded-xl bg-[#ffeef4] text-[#e8276b] text-xs font-bold border border-[#e8276b]/25 flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-[#e8276b] shrink-0" />
             <span>{exportNotice}</span>
           </div>
         )}
       </div>
 
-      {/* 2. KPI Cards: Shops Registered, Free Tier Active, Nearing Limit, Pro Required, Orders Completed */}
+      {/* 2. KPI Cards (All Time) */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-        {/* Shops Registered */}
         <div className="bg-white rounded-2xl p-4 border border-black/[0.16] shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
           <div className="flex items-center justify-between mb-2">
             <span className="text-[11px] font-bold text-[#71717a] uppercase tracking-wider">
-              Shops Registered
+              Studios Registered
             </span>
             <div className="w-7 h-7 rounded-xl bg-black/[0.04] text-[#121214] flex items-center justify-center">
               <Store className="w-3.5 h-3.5" />
             </div>
           </div>
           <div className="text-2xl font-black text-[#121214]">{kpis.totalRegistered}</div>
-          <div className="text-[11px] text-[#71717a] mt-1">Platform salons</div>
+          <div className="text-[11px] text-[#71717a] mt-1">Platform beauty studios</div>
         </div>
 
-        {/* Free Tier Active */}
         <div className="bg-white rounded-2xl p-4 border border-black/[0.16] shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
           <div className="flex items-center justify-between mb-2">
             <span className="text-[11px] font-bold text-[#e8276b] uppercase tracking-wider">
@@ -393,14 +295,13 @@ export const SubscriptionQuartersView: React.FC = () => {
             </div>
           </div>
           <div className="text-2xl font-black text-[#e8276b]">{kpis.freeTierActive}</div>
-          <div className="text-[11px] text-[#e8276b]/80 mt-1">Under 100 free orders</div>
+          <div className="text-[11px] text-[#e8276b]/80 mt-1">Under 100 free sales</div>
         </div>
 
-        {/* Nearing Limit (50-99) */}
         <div className="bg-white rounded-2xl p-4 border border-black/[0.16] shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
           <div className="flex items-center justify-between mb-2">
             <span className="text-[11px] font-bold text-[#121214] uppercase tracking-wider">
-              Nearing Limit (50-99)
+              Nearing Limit (50–99)
             </span>
             <div className="w-7 h-7 rounded-xl bg-black/[0.04] text-[#121214] flex items-center justify-center">
               <AlertTriangle className="w-3.5 h-3.5" />
@@ -410,7 +311,6 @@ export const SubscriptionQuartersView: React.FC = () => {
           <div className="text-[11px] text-[#121214]/80 mt-1">Prime conversion targets</div>
         </div>
 
-        {/* Pro Required */}
         <div className="bg-white rounded-2xl p-4 border border-black/[0.16] shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
           <div className="flex items-center justify-between mb-2">
             <span className="text-[11px] font-bold text-[#a50f45] uppercase tracking-wider">
@@ -424,55 +324,62 @@ export const SubscriptionQuartersView: React.FC = () => {
           <div className="text-[11px] text-[#a50f45]/80 mt-1">Free quota exhausted</div>
         </div>
 
-        {/* Orders Completed */}
         <div className="bg-white rounded-2xl p-4 border border-black/[0.16] shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
           <div className="flex items-center justify-between mb-2">
             <span className="text-[11px] font-bold text-[#e8276b] uppercase tracking-wider">
-              Orders Completed
+              Bills Completed
             </span>
             <div className="w-7 h-7 rounded-xl bg-[#ffeef4] text-[#e8276b] flex items-center justify-center">
               <Sparkles className="w-3.5 h-3.5" />
             </div>
           </div>
           <div className="text-2xl font-black text-[#e8276b]">{kpis.totalOrdersDone.toLocaleString()}</div>
-          <div className="text-[11px] text-[#71717a] mt-1">Across all salons</div>
+          <div className="text-[11px] text-[#71717a] mt-1">Across all beauty studios</div>
         </div>
       </div>
 
-      {/* 3. Table: Shop and Location, Registration Date, Orders Done, Free Quota Progress, Sales Left, Plan Status */}
+      {/* 3. Table */}
       <div className="bg-white rounded-2xl border border-black/[0.16] shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden">
         <div className="p-4 sm:p-5 border-b border-black/[0.16] flex items-center justify-between flex-wrap gap-2">
           <div className="flex items-center gap-2">
             <Store className="w-4 h-4 text-[#e8276b]" />
             <h2 className="text-sm sm:text-base font-black text-[#121214]">
-              Shop Quotas & Free Limit Tracking
+              {pageTitle} Ledger
             </h2>
             <span className="text-xs px-2 py-0.5 rounded-full bg-black/[0.04] text-[#71717a] font-bold">
-              {filteredRecords.length} shops
+              {filteredRecords.length} studios
             </span>
           </div>
           <span className="text-xs text-[#71717a]">
-            100 orders free limit policy cutoff ledger
+            All time 100 free quarter progress ledger
           </span>
         </div>
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs whitespace-nowrap">
-            <thead className="bg-[#faf8f9] text-[#71717a] border-b border-black/[0.16]">
+            <thead className="bg-[#faf8f9] text-[#27272a] border-b border-black/[0.16]">
               <tr>
                 <th className="px-4 py-3 font-bold">Shop and Location</th>
                 <th className="px-4 py-3 font-bold">Registration Date</th>
-                <th className="px-4 py-3 font-bold text-center">Orders Done</th>
-                <th className="px-4 py-3 font-bold min-w-[170px]">Free Quota Progress</th>
+                <th className="px-4 py-3 font-bold text-right">Sales Done</th>
+                <th className="px-4 py-3 font-bold min-w-[180px]">100 Free Quarter Progress</th>
                 <th className="px-4 py-3 font-bold text-center">Sales Left</th>
-                <th className="px-4 py-3 font-bold text-right">Plan Status</th>
+                <th className="px-4 py-3 font-bold text-center">Plan Status</th>
+                <th className="px-4 py-3 font-bold text-center">Bills</th>
+                <th className="px-4 py-3 font-bold text-right">View</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-black/[0.12]">
-              {filteredRecords.length === 0 ? (
+            <tbody className="divide-y divide-black/[0.12] tabular-nums">
+              {loading && filteredRecords.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="text-center py-10 text-xs text-[#71717a]">
-                    No shops match the selected date or quota status criteria.
+                  <td colSpan={8} className="text-center py-10 text-xs text-[#71717a]">
+                    Loading beauty studio data...
+                  </td>
+                </tr>
+              ) : filteredRecords.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="text-center py-10 text-xs text-[#71717a]">
+                    No beauty studios match the selected date or search filters.
                   </td>
                 </tr>
               ) : (
@@ -486,7 +393,7 @@ export const SubscriptionQuartersView: React.FC = () => {
                       {/* Shop and Location */}
                       <td className="px-4 py-3.5">
                         <div className="font-bold text-[#121214]">{item.shopName}</div>
-                        <div className="text-[11px] text-[#71717a]">
+                        <div className="text-[11px] text-[#3f3f46]">
                           {item.ownerName} · {item.location}, {item.city}
                         </div>
                       </td>
@@ -494,23 +401,23 @@ export const SubscriptionQuartersView: React.FC = () => {
                       {/* Registration Date */}
                       <td className="px-4 py-3.5">
                         <div className="font-bold text-[#121214]">{item.registrationDate}</div>
-                        <div className="text-[11px] text-[#71717a]">
+                        <div className="text-[11px] text-[#3f3f46]">
                           {item.daysAgo === 0 ? 'Today' : `${item.daysAgo} days ago`}
                         </div>
                       </td>
 
-                      {/* Orders Done */}
-                      <td className="px-4 py-3.5 text-center font-black text-sm text-[#121214]">
-                        {item.ordersDone}
+                      {/* Sales Done */}
+                      <td className="px-4 py-3.5 text-right font-black text-sm text-[#121214]">
+                        {item.totalRevenue}
                       </td>
 
-                      {/* Free Quota Progress */}
+                      {/* 100 Free Quarter Progress */}
                       <td className="px-4 py-3.5">
                         <div className="flex items-center justify-between text-[11px] font-bold mb-1">
                           <span className={item.ordersDone >= 100 ? 'text-[#a50f45]' : 'text-[#121214]'}>
                             {item.ordersDone} / 100
                           </span>
-                          <span className="text-[#71717a] font-normal">{percent.toFixed(0)}%</span>
+                          <span className="text-[#3f3f46] font-semibold">{percent.toFixed(0)}%</span>
                         </div>
                         <div className="w-full bg-black/[0.08] rounded-full h-1.5 overflow-hidden">
                           <div
@@ -541,12 +448,12 @@ export const SubscriptionQuartersView: React.FC = () => {
                               : 'text-[#e8276b]'
                           }`}
                         >
-                          {salesLeft === 0 ? '0 (Cutoff)' : `${salesLeft} bills`}
+                          {salesLeft === 0 ? '0 (Cutoff)' : isPro ? 'Unlimited' : `${salesLeft} left`}
                         </span>
                       </td>
 
                       {/* Plan Status */}
-                      <td className="px-4 py-3.5 text-right">
+                      <td className="px-4 py-3.5 text-center">
                         <span
                           className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
                             isPro
@@ -566,6 +473,23 @@ export const SubscriptionQuartersView: React.FC = () => {
                             ? 'Nearing Limit'
                             : 'Free Tier Active'}
                         </span>
+                      </td>
+
+                      {/* Bills */}
+                      <td className="px-4 py-3.5 text-center font-mono font-bold text-[#121214]">
+                        {item.ordersDone} bills
+                      </td>
+
+                      {/* View Button -> Navigates to Overview popup */}
+                      <td className="px-4 py-3.5 text-right">
+                        <button
+                          type="button"
+                          onClick={() => onViewShop?.(item.id)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold text-[#121214] bg-white hover:bg-[#ffeef4] hover:text-[#e8276b] border border-black/[0.18] hover:border-[#e8276b]/40 rounded-lg transition-colors"
+                        >
+                          <Eye className="w-3.5 h-3.5 text-[#e8276b]" />
+                          <span>View</span>
+                        </button>
                       </td>
                     </tr>
                   );

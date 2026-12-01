@@ -261,7 +261,7 @@ export const PaymentHistoryView: React.FC = () => {
             <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#71717a]" />
             <input
               type="text"
-              placeholder="Search salon, payment ID, ref..."
+              placeholder="Search beauty studio, payment ID, ref..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full pl-9 pr-3 py-1.5 text-xs bg-[#faf8f9] border border-black/[0.16] rounded-xl outline-none focus:border-[#e8276b] focus:bg-white transition-all text-[#121214]"
@@ -307,11 +307,11 @@ export const PaymentHistoryView: React.FC = () => {
           <div className="text-[11px] text-[#e8276b]/80 mt-1">Successful transactions</div>
         </div>
 
-        {/* Active Pro Salons */}
+        {/* Active Pro Studios */}
         <div className="bg-white rounded-2xl p-4 border border-black/[0.16] shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
           <div className="flex items-center justify-between mb-2">
             <span className="text-[11px] font-bold text-[#e8276b] uppercase tracking-wider">
-              Active Pro Salons
+              Active Pro Studios
             </span>
             <div className="w-7 h-7 rounded-xl bg-[#ffeef4] text-[#e8276b] flex items-center justify-center">
               <Crown className="w-3.5 h-3.5" />

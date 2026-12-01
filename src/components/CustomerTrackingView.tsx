@@ -159,81 +159,51 @@ export const CustomerTrackingView: React.FC<CustomerTrackingViewProps> = ({ curr
     });
   }, [consoleUsers, currentUser, dbCallLogs]);
 
-  // Combine real persisted call logs + uncalled studio rows cleanly (zero fake emails)
+  // Show only real called logs (hide any uncalled / No Call rows)
   const callRecords: CallDetailRecord[] = useMemo(() => {
-    const loggedRows: CallDetailRecord[] = dbCallLogs.map((l) => {
-      const d = new Date(l.createdAt);
-      const timeLabel = isNaN(d.getTime())
-        ? '—'
-        : d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+    return dbCallLogs
+      .filter((l) => Boolean(l.callStatus))
+      .map((l) => {
+        const d = new Date(l.createdAt);
+        const timeLabel = isNaN(d.getTime())
+          ? '—'
+          : d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
 
-      return {
-        id: l.id,
-        date: l.responseDate,
-        time: timeLabel,
-        employeeEmail: l.employeeEmail,
-        employeeName: l.employeeName || l.employeeEmail,
-        customerName: l.shopName,
-        phone: l.shopPhone,
-        callStatus: l.callStatus,
-        response:
-          l.responseType === 'Positive' || l.responseType === 'Negative' || l.responseType === 'Neutral'
-            ? l.responseType
-            : 'Pending',
-        demo: (l.demoStatus as CallDetailRecord['demo']) || '—',
-        source: (l.howHeard as CallDetailRecord['source']) || 'Direct App',
-        duration: l.durationSeconds > 0 ? formatDurationSeconds(l.durationSeconds) : '—',
-        durationSeconds: l.durationSeconds || 0,
-        feedback: l.feedback || '—',
-        notes: l.notes || (l.serviceDoing ? `Service: ${l.serviceDoing}` : '—'),
-      };
-    });
-
-    const loggedShopIds = new Set(dbCallLogs.map((l) => l.beauticianId).filter(Boolean));
-    const pendingStudioRows: CallDetailRecord[] = shops
-      .filter((s) => !loggedShopIds.has(s.id))
-      .map((s) => ({
-        id: `studio-${s.id}`,
-        date: s.registeredDate,
-        time: s.activityToday === 'Active' ? 'Active Studio' : 'Inactive',
-        employeeEmail: '—',
-        employeeName: 'Not Called Yet',
-        customerName: s.shop || s.businessName || s.name,
-        phone: s.phone,
-        callStatus: 'Pending',
-        response: 'Pending',
-        demo: '—',
-        source: 'Direct App',
-        duration: '—',
-        durationSeconds: 0,
-        feedback: `${s.totalOrders} orders · ${s.totalCustomers} clients · ${s.totalRevenue} GMV`,
-        notes: `${s.location} · ${s.platform} · ${s.plan}`,
-      }));
-
-    return [...loggedRows, ...pendingStudioRows];
-  }, [dbCallLogs, shops]);
+        return {
+          id: l.id,
+          date: l.responseDate,
+          time: timeLabel,
+          employeeEmail: l.employeeEmail,
+          employeeName: l.employeeName || l.employeeEmail,
+          customerName: l.shopName,
+          phone: l.shopPhone,
+          callStatus: l.callStatus,
+          response:
+            l.responseType === 'Positive' || l.responseType === 'Negative' || l.responseType === 'Neutral'
+              ? l.responseType
+              : 'Neutral',
+          demo: (l.demoStatus as CallDetailRecord['demo']) || '—',
+          source: (l.howHeard as CallDetailRecord['source']) || 'Direct App',
+          duration: l.durationSeconds > 0 ? formatDurationSeconds(l.durationSeconds) : '—',
+          durationSeconds: l.durationSeconds || 0,
+          feedback: l.feedback || '—',
+          notes: l.notes || l.feedback || (l.serviceDoing ? `Service: ${l.serviceDoing}` : 'Call logged'),
+        };
+      });
+  }, [dbCallLogs]);
 
   // Filters state
-  const [selectedDateFilter, setSelectedDateFilter] = useState<'All' | 'Today' | 'Yesterday' | '7days' | '30days'>('All');
+  const [selectedDate, setSelectedDate] = useState<string>('');
   const [selectedEmployeeEmail, setSelectedEmployeeEmail] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [exportNotice, setExportNotice] = useState<string>('');
+  const [showDownloadMenu, setShowDownloadMenu] = useState<boolean>(false);
 
   // Filtered Calls list
   const filteredCalls = useMemo(() => {
-    const todayIso = new Date().toISOString().slice(0, 10);
-    const todayStr = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-    const yesterdayDate = new Date();
-    yesterdayDate.setDate(yesterdayDate.getDate() - 1);
-    const yesterdayIso = yesterdayDate.toISOString().slice(0, 10);
-    const yesterdayStr = yesterdayDate.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-
     return callRecords.filter((call) => {
-      // Date filter
-      if (selectedDateFilter === 'Today' && !call.date.includes(todayIso) && !call.date.includes(todayStr)) {
-        return false;
-      }
-      if (selectedDateFilter === 'Yesterday' && !call.date.includes(yesterdayIso) && !call.date.includes(yesterdayStr)) {
+      // Single date picker filter
+      if (selectedDate && !call.date.startsWith(selectedDate)) {
         return false;
       }
 
@@ -252,14 +222,15 @@ export const CustomerTrackingView: React.FC<CustomerTrackingViewProps> = ({ curr
         const matchesPhone = call.phone.includes(query);
         const matchesEmployee = call.employeeName.toLowerCase().includes(query) || call.employeeEmail.toLowerCase().includes(query);
         const matchesNotes = call.notes.toLowerCase().includes(query);
-        if (!matchesName && !matchesPhone && !matchesEmployee && !matchesNotes) {
+        const matchesFeedback = call.feedback.toLowerCase().includes(query);
+        if (!matchesName && !matchesPhone && !matchesEmployee && !matchesNotes && !matchesFeedback) {
           return false;
         }
       }
 
       return true;
     });
-  }, [callRecords, selectedDateFilter, selectedEmployeeEmail, searchQuery]);
+  }, [callRecords, selectedDate, selectedEmployeeEmail, searchQuery]);
 
   // Aggregate KPI Calculations (only count actual logged calls, not pending studios)
   const kpis = useMemo(() => {
@@ -345,69 +316,73 @@ export const CustomerTrackingView: React.FC<CustomerTrackingViewProps> = ({ curr
             </p>
           </div>
 
-          {/* Action Buttons: Download PDF and Download Excel */}
-          <div className="flex items-center gap-2.5 flex-wrap">
+          {/* Export Dropdown: Download Excel & Download PDF */}
+          <div className="relative">
             <button
               type="button"
-              onClick={handleDownloadPDF}
-              className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-bold text-[#121214] bg-white border border-black/[0.18] rounded-xl hover:border-[#e8276b]/40 hover:bg-[#faf8f9] transition-all shadow-sm active:scale-95"
-            >
-              <FileText className="w-3.5 h-3.5 text-[#e8276b]" />
-              <span>Download PDF</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleDownloadExcel}
+              onClick={() => setShowDownloadMenu((prev) => !prev)}
               className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-bold text-white bg-gradient-to-r from-[#ff4f76] via-[#e8276b] to-[#b80f4b] rounded-xl shadow-sm shadow-[#e8276b]/20 hover:opacity-95 transition-all active:scale-95"
             >
-              <FileSpreadsheet className="w-3.5 h-3.5 text-white" />
-              <span>Download Excel</span>
+              <Download className="w-3.5 h-3.5 text-white" />
+              <span>Export</span>
+              <ChevronDown className={`w-3.5 h-3.5 text-white transition-transform ${showDownloadMenu ? 'rotate-180' : ''}`} />
             </button>
+
+            {showDownloadMenu && (
+              <div className="absolute right-0 mt-1.5 w-44 bg-white rounded-xl border border-black/[0.16] shadow-lg py-1 z-30">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowDownloadMenu(false);
+                    handleDownloadExcel();
+                  }}
+                  className="w-full px-3.5 py-2 text-left text-xs font-semibold text-[#121214] hover:bg-[#ffeef4] hover:text-[#e8276b] flex items-center gap-2 transition-colors"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-[#e8276b]" />
+                  <span>Download Excel</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowDownloadMenu(false);
+                    handleDownloadPDF();
+                  }}
+                  className="w-full px-3.5 py-2 text-left text-xs font-semibold text-[#121214] hover:bg-[#ffeef4] hover:text-[#e8276b] flex items-center gap-2 transition-colors"
+                >
+                  <FileText className="w-3.5 h-3.5 text-[#e8276b]" />
+                  <span>Download PDF</span>
+                </button>
+              </div>
+            )}
           </div>
         </div>
 
-        {/* Filter Row: Date Filter & Employee Filter */}
+        {/* Filter Row: Single Date Picker & Employee Dropdown */}
         <div className="pt-3 border-t border-black/[0.16] flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3 flex-wrap">
-            {/* Date Filter */}
-            <div className="flex items-center gap-1.5 bg-[#faf8f9] p-1 rounded-xl border border-black/[0.16] text-xs">
-              <Calendar className="w-3.5 h-3.5 text-[#e8276b] ml-1.5" />
-              <button
-                type="button"
-                onClick={() => setSelectedDateFilter('All')}
-                className={`px-2.5 py-1 rounded-lg font-bold transition-colors ${
-                  selectedDateFilter === 'All'
-                    ? 'bg-white text-[#121214] shadow-sm'
-                    : 'text-[#71717a] hover:text-[#121214]'
-                }`}
-              >
-                All Dates
-              </button>
-              <button
-                type="button"
-                onClick={() => setSelectedDateFilter('Today')}
-                className={`px-2.5 py-1 rounded-lg font-bold transition-colors ${
-                  selectedDateFilter === 'Today'
-                    ? 'bg-white text-[#121214] shadow-sm'
-                    : 'text-[#71717a] hover:text-[#121214]'
-                }`}
-              >
-                Today
-              </button>
-              <button
-                type="button"
-                onClick={() => setSelectedDateFilter('Yesterday')}
-                className={`px-2.5 py-1 rounded-lg font-bold transition-colors ${
-                  selectedDateFilter === 'Yesterday'
-                    ? 'bg-white text-[#121214] shadow-sm'
-                    : 'text-[#71717a] hover:text-[#121214]'
-                }`}
-              >
-                Yesterday
-              </button>
+            {/* Single Date Picker */}
+            <div className="flex items-center gap-2 bg-[#faf8f9] px-3 py-1.5 rounded-xl border border-black/[0.16] text-xs">
+              <Calendar className="w-3.5 h-3.5 text-[#e8276b]" />
+              <span className="font-medium text-[#71717a]">Date:</span>
+              <input
+                type="date"
+                aria-label="Filter Call Logs by Date"
+                value={selectedDate}
+                onChange={(e) => setSelectedDate(e.target.value)}
+                className="bg-transparent text-xs font-bold text-[#121214] outline-none cursor-pointer"
+              />
+              {selectedDate && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedDate('')}
+                  className="text-[10px] font-bold text-[#e8276b] hover:underline ml-1"
+                >
+                  Clear
+                </button>
+              )}
             </div>
 
-            {/* Employee Filter */}
+            {/* Employee Dropdown */}
             <div className="flex items-center gap-2 bg-[#faf8f9] px-3 py-1.5 rounded-xl border border-black/[0.16]">
               <Users className="w-3.5 h-3.5 text-[#e8276b]" />
               <span className="text-xs font-medium text-[#71717a]">Employee:</span>
@@ -668,14 +643,14 @@ export const CustomerTrackingView: React.FC<CustomerTrackingViewProps> = ({ curr
                 <th className="px-4 py-3 font-bold">Source</th>
                 <th className="px-4 py-3 font-bold">Duration</th>
                 <th className="px-4 py-3 font-bold min-w-[200px]">Feedback</th>
-                <th className="px-4 py-3 font-bold min-w-[200px]">Notes</th>
+                <th className="px-4 py-3 font-bold min-w-[200px]">Call Message</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-black/[0.12]">
               {filteredCalls.length === 0 ? (
                 <tr>
                   <td colSpan={11} className="text-center py-10 text-xs text-[#71717a]">
-                    No call records found matching current date and employee filters.
+                    No call logs recorded for the selected date and employee filters.
                   </td>
                 </tr>
               ) : (

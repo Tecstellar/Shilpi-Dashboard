@@ -86,7 +86,7 @@ export interface MerchantRecord {
   planExpiry: string;
   paymentStatus: 'Paid' | 'Pending' | 'Trial Active';
   response: 'Positive' | 'Negative' | 'Follow-up';
-  salesQuotaCompleted: number; // out of 300
+  salesQuotaCompleted: number; // out of 100
   totalRevenue: string;
   totalCustomers: number;
   totalOrders: number;
@@ -1100,7 +1100,7 @@ export default function OverviewView({
                       className="w-full px-3 py-2 bg-white border border-black/[0.18] rounded-xl font-bold text-[#121214] focus:outline-none focus:border-[#e8276b]"
                     >
                       <option>Instagram Reels Bridal Ad</option>
-                      <option>Salon / Beautician Referral</option>
+                      <option>Beauty Studio / Artist Referral</option>
                       <option>Google Search (Bridal Billing App)</option>
                       <option>WhatsApp Click to Chat</option>
                       <option>Beauty Expo / Trade Meet</option>
@@ -1645,7 +1645,7 @@ export default function OverviewView({
         <div>
           <h1 className="text-xl sm:text-2xl font-extrabold text-[#121214] tracking-tight">Overview</h1>
           <p className="text-xs text-[#71717a] mt-0.5">
-            Monitor salon accounts, activity states, 300 sales quotas, customer volumes, and bridal billing health.
+            Monitor beauty studio accounts, activity states, 100 sales quotas, customer volumes, and bridal billing health.
           </p>
         </div>
 
@@ -1670,7 +1670,7 @@ export default function OverviewView({
             Merchant Filters
           </h2>
           <span className="text-[10px] text-[#71717a] font-normal">
-            (Select pill to isolate matching salon cohorts)
+            (Select pill to isolate matching beauty studio cohorts)
           </span>
         </div>
 
@@ -1697,7 +1697,7 @@ export default function OverviewView({
         </div>
       </div>
 
-      {/* 2. MAIN TABLE: Name, Shop, Phone, Location, Registered Date, Platform, Activity, Plan, Response, 300 Sales Quota, Total Sales, Total Bills */}
+      {/* 2. MAIN TABLE: Name, Shop, Phone, Location, Registered Date, Platform, Activity, Plan, Response, 100 Sales Quota, Total Sales, Total Bills */}
       <div className="bg-white rounded-2xl border border-black/[0.16] shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden">
         <div className="p-4 sm:p-5 border-b border-black/[0.16] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
@@ -1726,7 +1726,7 @@ export default function OverviewView({
                 <th className="py-3.5 px-3 text-center">Activity Today</th>
                 <th className="py-3.5 px-3 text-center">Plan</th>
                 <th className="py-3.5 px-3 text-center">Response</th>
-                <th className="py-3.5 px-5 w-44 text-center">300 Sales Quota</th>
+                <th className="py-3.5 px-5 w-44 text-center">100 Sales Quota</th>
                 <th className="py-3.5 px-4 text-right">Total Sales</th>
                 <th className="py-3.5 px-5 text-right">Total Bills</th>
               </tr>
@@ -1740,7 +1740,7 @@ export default function OverviewView({
                 </tr>
               ) : (
                 filteredMerchants.map((m) => {
-                  const quotaPct = Math.min(100, Math.round((m.salesQuotaCompleted / 300) * 100));
+                  const quotaPct = Math.min(100, Math.round((m.salesQuotaCompleted / 100) * 100));
                   return (
                     <tr key={m.id} className="hover:bg-[#faf8f9]/70 transition-colors group">
                       {/* Name */}
@@ -1837,11 +1837,11 @@ export default function OverviewView({
                         </span>
                       </td>
 
-                      {/* 300 Sales Quota */}
+                      {/* 100 Sales Quota */}
                       <td className="py-3.5 px-5">
                         <div className="w-full">
                           <div className="flex justify-between text-[10px] font-bold mb-1">
-                            <span className="text-[#121214]">{m.salesQuotaCompleted} / 300</span>
+                            <span className="text-[#121214]">{m.salesQuotaCompleted} / 100</span>
                             <span className="text-[#e8276b]">{quotaPct}%</span>
                           </div>
                           <div className="h-1.5 w-full bg-black/[0.06] rounded-full overflow-hidden">
@@ -1873,7 +1873,7 @@ export default function OverviewView({
         {/* Table Footer */}
         <div className="p-4 bg-[#faf8f9] border-t border-black/[0.16] flex flex-col sm:flex-row sm:items-center justify-between text-xs text-[#71717a] gap-2">
           <span>
-            Displaying <strong className="text-[#121214]">{filteredMerchants.length}</strong> active salon & beautician profiles.
+            Displaying <strong className="text-[#121214]">{filteredMerchants.length}</strong> active beauty studio & makeover profiles.
           </span>
           <span className="text-[11px] font-semibold text-[#e8276b]">Touch any shop name to open its overview card</span>
         </div>

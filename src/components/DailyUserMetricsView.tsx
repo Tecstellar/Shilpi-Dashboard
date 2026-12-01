@@ -248,7 +248,7 @@ export default function DailyUserMetricsView() {
             <span className="inline-flex items-center font-bold text-[#e8276b] bg-[#ffeef4] px-2 py-0.5 rounded-md">
               <ArrowUpRight className="w-3 h-3 mr-0.5" /> 100 Order Quota
             </span>
-            <span className="text-[#71717a]">active salons</span>
+            <span className="text-[#71717a]">active beauty studios</span>
           </div>
         </div>
 
@@ -297,7 +297,7 @@ export default function DailyUserMetricsView() {
           <div>
             <h3 className="text-base font-black text-[#121214]">Daily Breakdown & User Conversions</h3>
             <p className="text-xs text-[#71717a] mt-0.5">
-              Historical ledger of user onboarding, daily active salons, and subscriber churn.
+              Historical ledger of user onboarding, daily active beauty studios, and subscriber churn.
             </p>
           </div>
           <div className="text-xs font-bold text-[#71717a] bg-[#faf8f9] px-3 py-1.5 rounded-xl border border-black/[0.16]">

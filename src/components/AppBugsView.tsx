@@ -75,7 +75,7 @@ export const AppBugsView: React.FC = () => {
         return {
           id: s.id,
           shopName: s.businessName || s.ownerName || s.shop || 'Shilpi Studio',
-          category: 'Bridal Studio & Salon',
+          category: 'Bridal & Beauty Studio',
           city: s.city || '—',
           healthScore: score,
           vitality: vit,

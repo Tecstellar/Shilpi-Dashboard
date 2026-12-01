@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { fetchActivityLogs } from '@/lib/api';
+import { fetchActivityLogs, getCachedSnapshot, BackendActivityLog } from '@/lib/api';
 import {
   FileText,
   Activity,
@@ -39,69 +39,74 @@ export interface ActivityLogRecord {
   amount?: string;
 }
 
+function mapBackendLogs(backendLogs: BackendActivityLog[]): ActivityLogRecord[] {
+  return (backendLogs || []).map((l) => {
+    const opRaw = (l.operationType || l.action || '').trim();
+    const opLower = opRaw.toLowerCase();
+    const opType: LogOperationType =
+      opRaw === 'Invoice' || opLower.includes('invoice')
+        ? 'Invoice'
+        : opRaw === 'Order Book' || opLower.includes('order') || opLower.includes('booking')
+        ? 'Order Book'
+        : opRaw === 'Subscription' || opLower.includes('subscription')
+        ? 'Subscription'
+        : opRaw === 'Deletion' || opLower.includes('delet')
+        ? 'Deletion'
+        : 'Registration';
+
+    const dateObj = new Date(l.timestamp || Date.now());
+    const dateIso = l.dateIso || (l.timestamp ? l.timestamp.slice(0, 10) : new Date().toISOString().slice(0, 10));
+    const isToday = dateIso === new Date().toISOString().slice(0, 10);
+
+    return {
+      id: l.id,
+      operationType: opType,
+      associatedEntity: l.associatedEntity || l.entityType || 'Shilpi Studio',
+      entityId: l.entityId || 'SYS',
+      city: l.city || '—',
+      description: l.description || l.details || `${opType} logged in AWS RDS`,
+      state: (l.state as ActivityLogRecord['state']) || 'Completed',
+      timestamp:
+        l.displayTimestamp ||
+        (isToday
+          ? `Today, ${dateObj.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}`
+          : dateObj.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })),
+      dateIso,
+      amount: l.amount,
+    };
+  });
+}
+
 export const ActivityLogsView: React.FC = () => {
-  const [logs, setLogs] = useState<ActivityLogRecord[]>([]);
+  const initialCached = getCachedSnapshot<BackendActivityLog[]>('activity-logs');
+  const [logs, setLogs] = useState<ActivityLogRecord[]>(() =>
+    initialCached ? mapBackendLogs(initialCached) : []
+  );
   const [selectedOperation, setSelectedOperation] = useState<'All' | LogOperationType>('All');
   const [selectedCity, setSelectedCity] = useState<string>('All');
-  const [selectedSalonTarget, setSelectedSalonTarget] = useState<string>('All');
+  const [selectedStudioTarget, setSelectedStudioTarget] = useState<string>('All');
   const [exactDate, setExactDate] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState('');
   const [exportNotice, setExportNotice] = useState<string>('');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!initialCached);
 
   useEffect(() => {
-    setLoading(true);
     fetchActivityLogs().then((backendLogs) => {
-      const mapped: ActivityLogRecord[] = (backendLogs || []).map((l) => {
-        const opRaw = (l.operationType || l.action || '').trim();
-        const opLower = opRaw.toLowerCase();
-        const opType: LogOperationType =
-          opRaw === 'Invoice' || opLower.includes('invoice')
-            ? 'Invoice'
-            : opRaw === 'Order Book' || opLower.includes('order') || opLower.includes('booking')
-            ? 'Order Book'
-            : opRaw === 'Subscription' || opLower.includes('subscription')
-            ? 'Subscription'
-            : opRaw === 'Deletion' || opLower.includes('delet')
-            ? 'Deletion'
-            : 'Registration';
-
-        const dateObj = new Date(l.timestamp || Date.now());
-        const dateIso = l.dateIso || (l.timestamp ? l.timestamp.slice(0, 10) : new Date().toISOString().slice(0, 10));
-        const isToday = dateIso === new Date().toISOString().slice(0, 10);
-
-        return {
-          id: l.id,
-          operationType: opType,
-          associatedEntity: l.associatedEntity || l.entityType || 'Shilpi Studio',
-          entityId: l.entityId || 'SYS',
-          city: l.city || '—',
-          description: l.description || l.details || `${opType} logged in AWS RDS`,
-          state: (l.state as ActivityLogRecord['state']) || 'Completed',
-          timestamp:
-            l.displayTimestamp ||
-            (isToday
-              ? `Today, ${dateObj.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}`
-              : dateObj.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })),
-          dateIso,
-          amount: l.amount,
-        };
-      });
-      setLogs(mapped);
+      setLogs(mapBackendLogs(backendLogs || []));
       setLoading(false);
     });
   }, []);
 
-  // Extract unique cities & salons
+  // Extract unique cities & beauty studios
   const cities = useMemo(() => Array.from(new Set(logs.map((l) => l.city))).sort(), [logs]);
-  const salons = useMemo(() => Array.from(new Set(logs.map((l) => l.associatedEntity))).sort(), [logs]);
+  const studios = useMemo(() => Array.from(new Set(logs.map((l) => l.associatedEntity))).sort(), [logs]);
 
   // Filtered Activity Logs
   const filteredLogs = useMemo(() => {
     return logs.filter((item) => {
       if (selectedOperation !== 'All' && item.operationType !== selectedOperation) return false;
       if (selectedCity !== 'All' && item.city !== selectedCity) return false;
-      if (selectedSalonTarget !== 'All' && item.associatedEntity !== selectedSalonTarget) return false;
+      if (selectedStudioTarget !== 'All' && item.associatedEntity !== selectedStudioTarget) return false;
       if (exactDate && item.dateIso !== exactDate) return false;
 
       if (searchQuery.trim()) {
@@ -115,7 +120,7 @@ export const ActivityLogsView: React.FC = () => {
 
       return true;
     });
-  }, [logs, selectedOperation, selectedCity, selectedSalonTarget, exactDate, searchQuery]);
+  }, [logs, selectedOperation, selectedCity, selectedStudioTarget, exactDate, searchQuery]);
 
   // Aggregate KPI Cards: Activity Records, Active Scope, Payments, Invoices
   const kpis = useMemo(() => {
@@ -185,7 +190,7 @@ export const ActivityLogsView: React.FC = () => {
           </button>
         </div>
 
-        {/* Filter Controls: Operation Type, City, Single/All Salon Target, Exact Date */}
+        {/* Filter Controls: Operation Type, City, Single/All Beauty Studio Target, Exact Date */}
         <div className="pt-3 border-t border-black/[0.16] flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 flex-wrap">
           <div className="flex items-center gap-2 flex-wrap text-xs">
             {/* Operation Type Filter */}
@@ -223,18 +228,18 @@ export const ActivityLogsView: React.FC = () => {
               </select>
             </div>
 
-            {/* Target Salon (Single or All) */}
+            {/* Target Beauty Studio (Single or All) */}
             <div className="flex items-center gap-1.5 bg-[#faf8f9] px-3 py-1.5 rounded-xl border border-black/[0.16]">
               <Building2 className="w-3.5 h-3.5 text-[#e8276b]" />
               <span className="font-medium text-[#71717a]">Target:</span>
               <select
-                aria-label="Target Salon"
-                value={selectedSalonTarget}
-                onChange={(e) => setSelectedSalonTarget(e.target.value)}
-                className="bg-transparent font-bold text-[#121214] outline-none cursor-pointer max-w-[150px] truncate"
+                aria-label="Target Beauty Studio"
+                value={selectedStudioTarget}
+                onChange={(e) => setSelectedStudioTarget(e.target.value)}
+                className="bg-transparent font-bold text-[#121214] outline-none cursor-pointer max-w-[165px] truncate"
               >
-                <option value="All">All Salons</option>
-                {salons.map((s) => (
+                <option value="All">All Beauty Studios</option>
+                {studios.map((s) => (
                   <option key={s} value={s}>{s}</option>
                 ))}
               </select>
@@ -309,7 +314,7 @@ export const ActivityLogsView: React.FC = () => {
               <Building2 className="w-3.5 h-3.5" />
             </div>
           </div>
-          <div className="text-2xl font-black text-[#121214]">{kpis.activeScope} Salons</div>
+          <div className="text-2xl font-black text-[#121214]">{kpis.activeScope} Beauty Studios</div>
           <div className="text-[11px] text-[#71717a] mt-1">Participating entities</div>
         </div>
 

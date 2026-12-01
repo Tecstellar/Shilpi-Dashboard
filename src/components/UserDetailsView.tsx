@@ -1,5 +1,11 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { fetchShops } from '@/lib/api';
+import {
+  fetchShops,
+  getCachedSnapshot,
+  updateShopAccount,
+  deleteShopAccount,
+  BackendShopRecord,
+} from '@/lib/api';
 import {
   Users,
   Search,
@@ -10,13 +16,9 @@ import {
   CheckCircle2,
   IndianRupee,
   Smartphone,
-  Crown,
-  Sparkles,
   Layers,
-  MapPin,
-  Phone,
   X,
-  Save,
+  MoreVertical,
 } from 'lucide-react';
 
 export interface UserDetailRecord {
@@ -31,47 +33,62 @@ export interface UserDetailRecord {
   freeOrdersLimit: number;
   earned: string;
   taps: number;
-  subscribed: string; // e.g. 'Active (15 Oct 2026)' or 'Not Subscribed'
+  subscribed: string;
+}
+
+function mapShopsToUserDetails(backendShops: BackendShopRecord[]): UserDetailRecord[] {
+  return (backendShops || []).map((s) => {
+    const bookings = s.totalBookings ?? s.totalOrders ?? 0;
+    const realRev = s.totalRevenueINR ?? s.totalRevenueNumeric ?? 0;
+    const isPro = s.subscriptionTier === 'PRO' || s.plan === 'Pro Plan';
+    return {
+      id: s.id,
+      shopId: `SHP-${s.id.slice(0, 4).toUpperCase()}`,
+      shopName: s.businessName || s.ownerName || s.shop || 'Shilpi Studio',
+      phoneNumber: s.phone,
+      version: 'v1.0.0',
+      city: s.city || '—',
+      status: isPro ? 'Pro Plan' : 'Free Plan',
+      freeOrdersDone: bookings,
+      freeOrdersLimit: 100,
+      earned: `₹${realRev.toLocaleString('en-IN')}`,
+      taps: bookings,
+      subscribed: isPro ? 'Active Pro' : 'Free Active (100 Quota)',
+    };
+  });
 }
 
 export const UserDetailsView: React.FC = () => {
-  const [users, setUsers] = useState<UserDetailRecord[]>([]);
+  const initialCached = getCachedSnapshot<BackendShopRecord[]>('shops');
+  const [users, setUsers] = useState<UserDetailRecord[]>(() =>
+    initialCached ? mapShopsToUserDetails(initialCached) : []
+  );
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'All' | 'Free Plan' | 'Pro Plan'>('All');
   const [notice, setNotice] = useState<string>('');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!initialCached);
+
+  // Action menu & modal states
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [editingUser, setEditingUser] = useState<UserDetailRecord | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<UserDetailRecord | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
-    setLoading(true);
     fetchShops().then((backendShops) => {
-      const mapped: UserDetailRecord[] = (backendShops || []).map((s) => {
-        const bookings = s.totalBookings ?? s.totalOrders ?? 0;
-        const realRev = s.totalRevenueINR ?? s.totalRevenueNumeric ?? 0;
-        return {
-          id: s.id,
-          shopId: `SHP-${s.id.slice(0, 4).toUpperCase()}`,
-          shopName: s.businessName || s.ownerName || s.shop || 'Shilpi Studio',
-          phoneNumber: s.phone,
-          version: 'v1.0.0',
-          city: s.city || '—',
-          status: s.subscriptionTier === 'PRO' ? 'Pro Plan' : 'Free Plan',
-          freeOrdersDone: bookings,
-          freeOrdersLimit: 100,
-          earned: `₹${realRev.toLocaleString('en-IN')}`,
-          taps: bookings,
-          subscribed: s.subscriptionTier === 'PRO' ? 'Active Pro' : 'Free Active (100 Quota)',
-        };
-      });
-      setUsers(mapped);
+      setUsers(mapShopsToUserDetails(backendShops || []));
       setLoading(false);
     });
   }, []);
 
-  // Editing modal state
-  const [editingUser, setEditingUser] = useState<UserDetailRecord | null>(null);
-  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!openMenuId) return;
+    const handleDocClick = () => setOpenMenuId(null);
+    document.addEventListener('click', handleDocClick);
+    return () => document.removeEventListener('click', handleDocClick);
+  }, [openMenuId]);
 
-  // Filtered list
   const filteredUsers = useMemo(() => {
     return users.filter((u) => {
       if (statusFilter !== 'All' && u.status !== statusFilter) return false;
@@ -87,7 +104,6 @@ export const UserDetailsView: React.FC = () => {
     });
   }, [users, statusFilter, searchQuery]);
 
-  // Four KPI Cards: Total Users, Active Free Plans, Total Earnings, Average App Taps
   const kpis = useMemo(() => {
     const totalUsers = users.length;
     const activeFreePlans = users.filter((u) => u.status === 'Free Plan').length;
@@ -107,22 +123,53 @@ export const UserDetailsView: React.FC = () => {
     };
   }, [users]);
 
-  // Handle Edit Save
-  const handleSaveEdit = (e: React.FormEvent) => {
+  const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingUser) return;
-    setUsers((prev) => prev.map((u) => (u.id === editingUser.id ? editingUser : u)));
-    setNotice(`Shop details for ${editingUser.shopName} updated successfully.`);
+    if (!editingUser || savingEdit) return;
+    setSavingEdit(true);
+
+    const res = await updateShopAccount(editingUser.id, {
+      businessName: editingUser.shopName.trim(),
+      phone: editingUser.phoneNumber.trim(),
+      city: editingUser.city.trim(),
+      plan: editingUser.status,
+    });
+
+    setSavingEdit(false);
+    if (!res.success) {
+      setNotice(res.message || 'Failed to update studio in AWS RDS.');
+      setTimeout(() => setNotice(''), 4000);
+      return;
+    }
+
+    const updatedRecord: UserDetailRecord = {
+      ...editingUser,
+      subscribed: editingUser.status === 'Pro Plan' ? 'Active Pro' : 'Free Active (100 Quota)',
+    };
+    setUsers((prev) => prev.map((u) => (u.id === updatedRecord.id ? updatedRecord : u)));
+    setNotice(`Updated ${editingUser.shopName} in AWS RDS database.`);
     setEditingUser(null);
-    setTimeout(() => setNotice(''), 3000);
+    setTimeout(() => setNotice(''), 3500);
   };
 
-  // Handle Delete
-  const handleDeleteUser = (id: string, name: string) => {
-    setUsers((prev) => prev.filter((u) => u.id !== id));
-    setDeleteConfirmId(null);
-    setNotice(`User record for ${name} deleted successfully.`);
-    setTimeout(() => setNotice(''), 3000);
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget || deleting) return;
+    setDeleting(true);
+
+    const res = await deleteShopAccount(deleteTarget.id);
+    setDeleting(false);
+
+    if (!res.success) {
+      setNotice(res.message || 'Failed to delete studio from AWS RDS.');
+      setTimeout(() => setNotice(''), 4000);
+      return;
+    }
+
+    const deletedName = deleteTarget.shopName;
+    setUsers((prev) => prev.filter((u) => u.id !== deleteTarget.id));
+    setDeleteTarget(null);
+    setNotice(`Deleted ${deletedName} from AWS RDS database.`);
+    setTimeout(() => setNotice(''), 3500);
   };
 
   return (
@@ -131,33 +178,40 @@ export const UserDetailsView: React.FC = () => {
       <div className="bg-white rounded-2xl p-5 border border-black/[0.16] shadow-[0_1px_3px_rgba(0,0,0,0.04)] space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#e8276b] animate-pulse" />
-              <h1 className="text-xl sm:text-2xl font-black text-[#121214] tracking-tight">
-                User Details
-              </h1>
-              <span className="px-2.5 py-0.5 rounded-full bg-[#ffeef4] text-[#e8276b] border border-[#e8276b]/30 text-[10px] font-extrabold uppercase tracking-wider">
-                Merchant Accounts
-              </span>
-            </div>
+            <h1 className="text-xl sm:text-2xl font-black text-[#121214] tracking-tight">
+              User Details
+            </h1>
             <p className="text-xs sm:text-sm text-[#71717a] mt-1">
-              Complete merchant profile repository, client app versions, quota usage, recorded earnings, and administrative controls.
+              Merchant profile directory, app versions, quota usage, recorded earnings, and database edit or delete controls.
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setNotice('Exporting user details directory to CSV...');
-                setTimeout(() => setNotice(''), 3000);
-              }}
-              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-gradient-to-r from-[#ff4f76] via-[#e8276b] to-[#b80f4b] rounded-xl shadow-sm shadow-[#e8276b]/20 hover:opacity-95 transition-all"
-            >
-              <Download className="w-3.5 h-3.5 text-white" />
-              <span>Export Users</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => {
+              const headers = 'Shop ID,Shop Name,Phone,Version,City,Status,Orders Done,Earned,Taps,Subscribed\n';
+              const rows = filteredUsers
+                .map(
+                  (u) =>
+                    `"${u.shopId}","${u.shopName}","${u.phoneNumber}","${u.version}","${u.city}","${u.status}","${u.freeOrdersDone}","${u.earned}","${u.taps}","${u.subscribed}"`
+                )
+                .join('\n');
+              const blob = new Blob([headers + rows], { type: 'text/csv;charset=utf-8;' });
+              const url = URL.createObjectURL(blob);
+              const link = document.createElement('a');
+              link.href = url;
+              link.download = `Shilpi_User_Details_${new Date().toISOString().split('T')[0]}.csv`;
+              document.body.appendChild(link);
+              link.click();
+              document.body.removeChild(link);
+              setNotice('User details CSV exported successfully.');
+              setTimeout(() => setNotice(''), 3000);
+            }}
+            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-gradient-to-r from-[#ff4f76] via-[#e8276b] to-[#b80f4b] rounded-xl shadow-sm shadow-[#e8276b]/20 hover:opacity-95 transition-all self-start lg:self-auto"
+          >
+            <Download className="w-3.5 h-3.5 text-white" />
+            <span>Export Users</span>
+          </button>
         </div>
 
         {/* Filter Row */}
@@ -179,12 +233,11 @@ export const UserDetailsView: React.FC = () => {
             </div>
           </div>
 
-          {/* Search Box */}
           <div className="relative w-full sm:w-64">
             <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#71717a]" />
             <input
               type="text"
-              placeholder="Search shop, phone, ID, city..."
+              placeholder="Search studio, phone, ID, city..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full pl-9 pr-3 py-1.5 text-xs bg-[#faf8f9] border border-black/[0.16] rounded-xl outline-none focus:border-[#e8276b] focus:bg-white transition-all text-[#121214]"
@@ -193,16 +246,15 @@ export const UserDetailsView: React.FC = () => {
         </div>
 
         {notice && (
-          <div className="p-2.5 rounded-xl bg-[#ffeef4] text-[#e8276b] text-xs font-bold border border-[#e8276b]/25 flex items-center gap-2 animate-in fade-in">
+          <div className="p-2.5 rounded-xl bg-[#ffeef4] text-[#e8276b] text-xs font-bold border border-[#e8276b]/25 flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-[#e8276b] shrink-0" />
             <span>{notice}</span>
           </div>
         )}
       </div>
 
-      {/* 2. Four KPI Cards: Total Users, Active Free Plans, Total Earnings, Average App Taps */}
+      {/* 2. Four KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        {/* Total Users */}
         <div className="bg-white rounded-2xl p-4 border border-black/[0.16] shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
           <div className="flex items-center justify-between mb-2">
             <span className="text-[11px] font-bold text-[#71717a] uppercase tracking-wider">
@@ -213,10 +265,9 @@ export const UserDetailsView: React.FC = () => {
             </div>
           </div>
           <div className="text-2xl font-black text-[#121214]">{kpis.totalUsers}</div>
-          <div className="text-[11px] text-[#71717a] mt-1">Registered salon accounts</div>
+          <div className="text-[11px] text-[#71717a] mt-1">Registered studio accounts</div>
         </div>
 
-        {/* Active Free Plans */}
         <div className="bg-white rounded-2xl p-4 border border-black/[0.16] shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
           <div className="flex items-center justify-between mb-2">
             <span className="text-[11px] font-bold text-[#e8276b] uppercase tracking-wider">
@@ -230,7 +281,6 @@ export const UserDetailsView: React.FC = () => {
           <div className="text-[11px] text-[#e8276b]/80 mt-1">Under 100 free orders</div>
         </div>
 
-        {/* Total Earnings */}
         <div className="bg-white rounded-2xl p-4 border border-black/[0.16] shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
           <div className="flex items-center justify-between mb-2">
             <span className="text-[11px] font-bold text-[#e8276b] uppercase tracking-wider">
@@ -244,7 +294,6 @@ export const UserDetailsView: React.FC = () => {
           <div className="text-[11px] text-[#e8276b]/80 mt-1">Merchant recorded GMV</div>
         </div>
 
-        {/* Average App Taps */}
         <div className="bg-white rounded-2xl p-4 border border-black/[0.16] shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
           <div className="flex items-center justify-between mb-2">
             <span className="text-[11px] font-bold text-[#e8276b] uppercase tracking-wider">
@@ -255,30 +304,30 @@ export const UserDetailsView: React.FC = () => {
             </div>
           </div>
           <div className="text-2xl font-black text-[#e8276b]">{kpis.avgTaps.toLocaleString()}</div>
-          <div className="text-[11px] text-[#71717a] mt-1">Interactions per shop</div>
+          <div className="text-[11px] text-[#71717a] mt-1">Interactions per studio</div>
         </div>
       </div>
 
-      {/* 3. Table: Shop ID, Shop Name, Phone Number, Version, City, Status, Free Orders Progress, Earned, Taps, Subscribed, Actions */}
-      <div className="bg-white rounded-2xl border border-black/[0.16] shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden">
+      {/* 3. Table */}
+      <div className="bg-white rounded-2xl border border-black/[0.16] shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-visible">
         <div className="p-4 sm:p-5 border-b border-black/[0.16] flex items-center justify-between flex-wrap gap-2">
           <div className="flex items-center gap-2">
             <Users className="w-4 h-4 text-[#e8276b]" />
             <h2 className="text-sm sm:text-base font-black text-[#121214]">
-              Merchant Account Registry
+              Beauty Studio Account Registry
             </h2>
             <span className="text-xs px-2 py-0.5 rounded-full bg-black/[0.04] text-[#71717a] font-bold">
               {filteredUsers.length} accounts
             </span>
           </div>
           <span className="text-xs text-[#71717a]">
-            Manage client profiles, quota progress & subscription states
+            Manage studio profiles, quota progress & database controls
           </span>
         </div>
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs whitespace-nowrap">
-            <thead className="bg-[#faf8f9] text-[#71717a] border-b border-black/[0.16]">
+            <thead className="bg-[#faf8f9] text-[#27272a] border-b border-black/[0.16]">
               <tr>
                 <th className="px-4 py-3 font-bold">Shop ID</th>
                 <th className="px-4 py-3 font-bold">Shop Name</th>
@@ -293,158 +342,153 @@ export const UserDetailsView: React.FC = () => {
                 <th className="px-4 py-3 font-bold text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-black/[0.12]">
-              {filteredUsers.map((item) => {
-                const percent = Math.min(100, (item.freeOrdersDone / item.freeOrdersLimit) * 100);
-                const isPro = item.status === 'Pro Plan';
+            <tbody className="divide-y divide-black/[0.12] tabular-nums">
+              {loading && filteredUsers.length === 0 ? (
+                <tr>
+                  <td colSpan={11} className="px-4 py-10 text-center text-xs text-[#71717a]">
+                    Loading studio accounts...
+                  </td>
+                </tr>
+              ) : filteredUsers.length === 0 ? (
+                <tr>
+                  <td colSpan={11} className="px-4 py-10 text-center text-xs text-[#71717a]">
+                    No studio accounts match current filters.
+                  </td>
+                </tr>
+              ) : (
+                filteredUsers.map((item) => {
+                  const percent = Math.min(100, (item.freeOrdersDone / item.freeOrdersLimit) * 100);
+                  const isPro = item.status === 'Pro Plan';
 
-                return (
-                  <tr key={item.id} className="hover:bg-[#faf8f9]/80 transition-colors">
-                    {/* Shop ID */}
-                    <td className="px-4 py-3.5">
-                      <span className="font-mono font-bold text-[#121214] bg-[#faf8f9] px-2 py-1 rounded border border-black/[0.16]">
-                        {item.shopId}
-                      </span>
-                    </td>
-
-                    {/* Shop Name */}
-                    <td className="px-4 py-3.5 font-bold text-[#121214]">
-                      {item.shopName}
-                    </td>
-
-                    {/* Phone Number */}
-                    <td className="px-4 py-3.5 font-mono text-[#121214]">
-                      {item.phoneNumber}
-                    </td>
-
-                    {/* Version */}
-                    <td className="px-4 py-3.5 font-mono text-[#71717a]">
-                      {item.version}
-                    </td>
-
-                    {/* City */}
-                    <td className="px-4 py-3.5 font-medium text-[#121214]">
-                      {item.city}
-                    </td>
-
-                    {/* Status */}
-                    <td className="px-4 py-3.5 text-center">
-                      <span
-                        className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
-                          isPro
-                            ? 'bg-[#ffeef4] text-[#e8276b] border-[#e8276b]/30'
-                            : 'bg-[#ffeef4] text-[#e8276b] border-[#e8276b]/25'
-                        }`}
-                      >
-                        {item.status}
-                      </span>
-                    </td>
-
-                    {/* Free Orders Progress */}
-                    <td className="px-4 py-3.5">
-                      <div className="flex items-center justify-between text-[11px] font-bold mb-1">
-                        <span className={item.freeOrdersDone >= 100 ? 'text-[#a50f45]' : 'text-[#121214]'}>
-                          {item.freeOrdersDone} / {item.freeOrdersLimit}
+                  return (
+                    <tr key={item.id} className="hover:bg-[#faf8f9]/80 transition-colors">
+                      <td className="px-4 py-3.5">
+                        <span className="font-mono font-bold text-[#121214] bg-[#faf8f9] px-2 py-1 rounded border border-black/[0.16]">
+                          {item.shopId}
                         </span>
-                        <span className="text-[#71717a] font-normal">{percent.toFixed(0)}%</span>
-                      </div>
-                      <div className="w-full bg-black/[0.08] rounded-full h-1.5 overflow-hidden">
-                        <div
-                          className={`h-full rounded-full ${
+                      </td>
+
+                      <td className="px-4 py-3.5 font-bold text-[#121214]">{item.shopName}</td>
+
+                      <td className="px-4 py-3.5 font-mono text-[#121214]">{item.phoneNumber}</td>
+
+                      <td className="px-4 py-3.5 font-mono text-[#71717a]">{item.version}</td>
+
+                      <td className="px-4 py-3.5 font-medium text-[#121214]">{item.city}</td>
+
+                      <td className="px-4 py-3.5 text-center">
+                        <span
+                          className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
                             isPro
-                              ? 'bg-[#e8276b]'
-                              : item.freeOrdersDone >= 100
-                              ? 'bg-[#a50f45]'
-                              : item.freeOrdersDone >= 50
-                              ? 'bg-[#71717a]'
-                              : 'bg-[#e8276b]'
+                              ? 'bg-[#ffeef4] text-[#e8276b] border-[#e8276b]/30'
+                              : 'bg-[#ffeef4] text-[#e8276b] border-[#e8276b]/25'
                           }`}
-                          style={{ width: `${percent}%` }}
-                        />
-                      </div>
-                    </td>
+                        >
+                          {item.status}
+                        </span>
+                      </td>
 
-                    {/* Earned */}
-                    <td className="px-4 py-3.5 font-black text-sm text-[#e8276b]">
-                      {item.earned}
-                    </td>
+                      <td className="px-4 py-3.5">
+                        <div className="flex items-center justify-between text-[11px] font-bold mb-1">
+                          <span className={item.freeOrdersDone >= 100 ? 'text-[#a50f45]' : 'text-[#121214]'}>
+                            {item.freeOrdersDone} / {item.freeOrdersLimit}
+                          </span>
+                          <span className="text-[#71717a] font-normal">{percent.toFixed(0)}%</span>
+                        </div>
+                        <div className="w-full bg-black/[0.08] rounded-full h-1.5 overflow-hidden">
+                          <div
+                            className={`h-full rounded-full ${
+                              isPro
+                                ? 'bg-[#e8276b]'
+                                : item.freeOrdersDone >= 100
+                                ? 'bg-[#a50f45]'
+                                : item.freeOrdersDone >= 50
+                                ? 'bg-[#71717a]'
+                                : 'bg-[#e8276b]'
+                            }`}
+                            style={{ width: `${percent}%` }}
+                          />
+                        </div>
+                      </td>
 
-                    {/* Taps */}
-                    <td className="px-4 py-3.5 text-center font-mono font-bold text-[#121214]">
-                      {item.taps.toLocaleString()}
-                    </td>
+                      <td className="px-4 py-3.5 font-black text-sm text-[#e8276b]">{item.earned}</td>
 
-                    {/* Subscribed */}
-                    <td className="px-4 py-3.5">
-                      <span
-                        className={`text-[11px] font-medium ${
-                          item.subscribed.startsWith('Active')
-                            ? 'text-[#e8276b] font-bold'
-                            : 'text-[#71717a]'
-                        }`}
-                      >
-                        {item.subscribed}
-                      </span>
-                    </td>
+                      <td className="px-4 py-3.5 text-center font-mono font-bold text-[#121214]">
+                        {item.taps.toLocaleString()}
+                      </td>
 
-                    {/* Actions: Edit & Delete */}
-                    <td className="px-4 py-3.5 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
+                      <td className="px-4 py-3.5">
+                        <span
+                          className={`text-[11px] font-medium ${
+                            item.subscribed.startsWith('Active') ? 'text-[#e8276b] font-bold' : 'text-[#71717a]'
+                          }`}
+                        >
+                          {item.subscribed}
+                        </span>
+                      </td>
+
+                      {/* Three-dot Actions Menu */}
+                      <td className="px-4 py-3.5 text-right relative">
                         <button
                           type="button"
-                          onClick={() => setEditingUser({ ...item })}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-[#121214] bg-white border border-black/[0.18] rounded-lg hover:border-[#e8276b]/40 hover:bg-[#faf8f9] transition-all"
+                          aria-label={`Actions for ${item.shopName}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setOpenMenuId((prev) => (prev === item.id ? null : item.id));
+                          }}
+                          className="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-black/[0.16] bg-white hover:bg-[#faf8f9] text-[#121214] transition-colors"
                         >
-                          <Edit3 className="w-3 h-3 text-[#e8276b]" />
-                          <span>Edit</span>
+                          <MoreVertical className="w-4 h-4" />
                         </button>
 
-                        {deleteConfirmId === item.id ? (
-                          <div className="flex items-center gap-1 animate-in fade-in">
+                        {openMenuId === item.id && (
+                          <div
+                            onClick={(e) => e.stopPropagation()}
+                            className="absolute right-4 top-11 z-30 w-36 bg-white rounded-xl border border-black/[0.16] shadow-lg py-1 text-left"
+                          >
                             <button
                               type="button"
-                              onClick={() => handleDeleteUser(item.id, item.shopName)}
-                              className="px-2 py-1 text-[10px] font-bold text-white bg-[#a50f45] rounded-lg hover:bg-[#a50f45]"
+                              onClick={() => {
+                                setOpenMenuId(null);
+                                setEditingUser({ ...item });
+                              }}
+                              className="w-full px-3.5 py-2 text-xs font-semibold text-[#121214] hover:bg-[#ffeef4] hover:text-[#e8276b] flex items-center gap-2 transition-colors"
                             >
-                              Confirm
+                              <Edit3 className="w-3.5 h-3.5 text-[#e8276b]" />
+                              <span>Edit</span>
                             </button>
                             <button
                               type="button"
-                              onClick={() => setDeleteConfirmId(null)}
-                              className="px-1.5 py-1 text-[10px] text-[#71717a] bg-black/[0.04] rounded-lg"
+                              onClick={() => {
+                                setOpenMenuId(null);
+                                setDeleteTarget(item);
+                              }}
+                              className="w-full px-3.5 py-2 text-xs font-semibold text-[#a50f45] hover:bg-[#ffeef4] flex items-center gap-2 transition-colors"
                             >
-                              X
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>Delete</span>
                             </button>
                           </div>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => setDeleteConfirmId(item.id)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-[#a50f45] bg-[#ffeef4] hover:bg-[#ffe0ec] rounded-lg border border-[#e8276b]/30 transition-all"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                            <span>Delete</span>
-                          </button>
                         )}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
             </tbody>
           </table>
         </div>
       </div>
 
-      {/* Edit User Modal */}
+      {/* Edit Studio Modal */}
       {editingUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-150">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
           <div className="bg-white rounded-2xl max-w-lg w-full p-6 border border-black/[0.16] shadow-2xl space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-black/[0.16]">
               <div className="flex items-center gap-2">
                 <Edit3 className="w-4 h-4 text-[#e8276b]" />
                 <h3 className="text-base font-black text-[#121214]">
-                  Edit Shop Account: {editingUser.shopId}
+                  Edit Studio Account: {editingUser.shopId}
                 </h3>
               </div>
               <button
@@ -491,27 +535,16 @@ export const UserDetailsView: React.FC = () => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-bold text-[#71717a] mb-1">Plan Tier</label>
-                  <select
-                    value={editingUser.status}
-                    onChange={(e) => setEditingUser({ ...editingUser, status: e.target.value as any })}
-                    className="w-full px-3 py-2 bg-[#faf8f9] border border-black/[0.16] rounded-xl outline-none focus:border-[#e8276b] font-bold text-[#121214]"
-                  >
-                    <option value="Free Plan">Free Plan</option>
-                    <option value="Pro Plan">Pro Plan</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block font-bold text-[#71717a] mb-1">Orders Done</label>
-                  <input
-                    type="number"
-                    value={editingUser.freeOrdersDone}
-                    onChange={(e) => setEditingUser({ ...editingUser, freeOrdersDone: parseInt(e.target.value) || 0 })}
-                    className="w-full px-3 py-2 bg-[#faf8f9] border border-black/[0.16] rounded-xl outline-none focus:border-[#e8276b] font-bold text-[#121214]"
-                  />
-                </div>
+              <div>
+                <label className="block font-bold text-[#71717a] mb-1">Plan Tier</label>
+                <select
+                  value={editingUser.status}
+                  onChange={(e) => setEditingUser({ ...editingUser, status: e.target.value as 'Free Plan' | 'Pro Plan' })}
+                  className="w-full px-3 py-2 bg-[#faf8f9] border border-black/[0.16] rounded-xl outline-none focus:border-[#e8276b] font-bold text-[#121214]"
+                >
+                  <option value="Free Plan">Free Plan</option>
+                  <option value="Pro Plan">Pro Plan</option>
+                </select>
               </div>
 
               <div className="pt-3 border-t border-black/[0.16] flex items-center justify-end gap-2">
@@ -524,12 +557,51 @@ export const UserDetailsView: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 text-xs font-bold text-white bg-gradient-to-r from-[#ff4f76] to-[#e8276b] rounded-xl shadow-md hover:opacity-95"
+                  disabled={savingEdit}
+                  className="px-4 py-2 text-xs font-bold text-white bg-gradient-to-r from-[#ff4f76] to-[#e8276b] disabled:opacity-60 rounded-xl shadow-md hover:opacity-95"
                 >
-                  Save Changes
+                  {savingEdit ? 'Saving to RDS...' : 'Save Changes'}
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 border border-black/[0.16] shadow-2xl space-y-4">
+            <div className="flex items-center justify-between pb-2 border-b border-black/[0.16]">
+              <h3 className="text-base font-black text-[#a50f45]">Delete Studio Account</h3>
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                className="p-1 rounded-lg text-[#71717a] hover:text-[#121214]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs text-[#27272a] leading-relaxed">
+              Are you sure you want to delete <strong className="text-[#121214]">{deleteTarget.shopName}</strong> ({deleteTarget.shopId}) from the database? This will log the removal and remove the account from AWS RDS.
+            </p>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                className="px-4 py-2 text-xs font-bold text-[#71717a] bg-black/[0.04] rounded-xl hover:bg-black/[0.08]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={handleConfirmDelete}
+                className="px-4 py-2 text-xs font-bold text-white bg-[#a50f45] hover:bg-[#8d0c3a] disabled:opacity-60 rounded-xl"
+              >
+                {deleting ? 'Deleting...' : 'Confirm Delete'}
+              </button>
+            </div>
           </div>
         </div>
       )}
