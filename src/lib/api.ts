@@ -1,0 +1,606 @@
+/**
+ * Shilpi Operations Console - Centralized Backend API Client
+ * Connects directly to the live Shilpi PostgreSQL & Express Backend via authenticated /api/admin proxy
+ */
+
+const API_BASE_URL =
+  process.env.NEXT_PUBLIC_DASHBOARD_PROXY_URL || '/api';
+
+export interface BackendFounderMetrics {
+  totalSalons: number;
+  newToday: number;
+  activeSalons: number;
+  inactiveSalons: number;
+  freePlanUsers: number;
+  subscribers: number;
+  revenueOnSubscription: number;
+  totalRevenueINR: number;
+  cashTotalINR: number;
+  upiTotalINR: number;
+  totalOrders: number;
+  completedOrders: number;
+  totalClients: number;
+  totalIncompleteSignups: number;
+  apiCallsToday: number;
+  timestamp: string;
+}
+
+export interface BackendShopRecord {
+  id: string;
+  name: string;
+  shop: string;
+  businessName?: string;
+  ownerName?: string;
+  phone: string;
+  location: string;
+  city: string;
+  state: string;
+  pincode?: string;
+  registeredDate: string;
+  registeredDateIso: string;
+  lastActiveIso?: string;
+  daysActive: number;
+  platform: 'Android' | 'iOS';
+  platformRecorded?: boolean;
+  activityToday: 'Active' | 'Inactive';
+  plan: 'Pre-plan' | 'Pro Plan';
+  subscriptionTier?: string;
+  planExpiry: string;
+  paymentStatus: 'Paid' | 'Trial Active';
+  response: 'Positive';
+  salesQuotaCompleted: number;
+  totalRevenue: string;
+  totalRevenueINR?: number;
+  totalRevenueNumeric: number;
+  totalCustomers: number;
+  totalClients?: number;
+  totalOrders: number;
+  totalBookings?: number;
+  totalPackages?: number;
+  totalGallery?: number;
+  totalExpenses?: number;
+  completedOrders: number;
+  pendingOrders: number;
+  cancelledOrders: number;
+}
+
+export interface BackendShopDetails {
+  packages: Array<{
+    id: string;
+    name: string;
+    serviceType: string;
+    durationMinutes: number;
+    priceINR: number;
+    isActive: boolean;
+  }>;
+  bookings: Array<{
+    id: string;
+    clientName: string;
+    clientPhone: string;
+    status: string;
+    serviceTitles: string;
+    paymentMode: string;
+    totalAmountINR: number;
+    advanceINR: number;
+    balanceDueINR: number;
+    bookingDate: string;
+    createdAt: string;
+  }>;
+  clients: Array<{
+    id: string;
+    name: string;
+    phone: string;
+    isVip: boolean;
+    weddingDate: string | null;
+    createdAt: string;
+  }>;
+}
+
+export interface BackendBookingRecord {
+  id: string;
+  shopName: string;
+  shopCity: string;
+  beauticianName?: string;
+  clientName: string;
+  clientPhone: string;
+  status: string;
+  totalAmountINR: number;
+  advanceINR: number;
+  balanceDueINR: number;
+  paymentMode: string;
+  servicesUsed: number;
+  bookingDate: string;
+  createdAt: string;
+  payments: Array<{
+    id: string;
+    amountINR: number;
+    paymentMode: string;
+    status: string;
+    transactionRef: string | null;
+    createdAt: string;
+  }>;
+}
+
+export interface BackendIncompleteSignup {
+  id: string;
+  phone: string;
+  status: 'Pending OTP' | 'Expired' | 'Wrong OTP' | 'Blocked';
+  isVerified: boolean;
+  otpSentCount: number;
+  lastOtpSentAt: string;
+  expiredAttempts: number;
+  daysAgo: number;
+  registeredAttemptAt: string;
+  session: {
+    sessionId: string;
+    ipAddress: string;
+    device: string;
+    os: string;
+    city: string;
+    carrier: string;
+  };
+}
+
+export interface BackendDeletedUser {
+  id: string;
+  shopName: string;
+  ownerName: string;
+  phone: string;
+  city: string;
+  state: string;
+  signedUpDate: string;
+  deletedDate: string;
+  isPremium: boolean;
+  planName: 'Pro Plan' | 'Free Plan';
+  deletedBy: 'Self (App Settings)' | 'Admin (Super Admin)' | 'Admin (Ops Policy)';
+  daysAgo: number;
+  reason: string;
+}
+
+export interface BackendActivityLog {
+  id: string;
+  operationType: 'Invoice' | 'Order Book' | 'Registration' | 'Subscription' | 'Deletion' | string;
+  associatedEntity: string;
+  entityId: string;
+  city: string;
+  description: string;
+  state: 'Paid' | 'Completed' | 'Pending' | 'Failed' | string;
+  timestamp: string;
+  displayTimestamp?: string;
+  dateIso: string;
+  amount?: string;
+  action?: string;
+  entityType?: string;
+  details?: string;
+}
+
+export interface BackendTouchTelemetry {
+  totalTelemetryEvents: number;
+  uniqueDevices: number;
+  registeredDeviceTokens: number;
+  appVersions: Array<{ version: string; count: number }>;
+  platformCounts: Record<string, number>;
+  screenStats: Array<{ screenName: string; count: number; avgLatencyMs: number }>;
+  domainActivity: {
+    bookings: number;
+    payments: number;
+    clients: number;
+    packages: number;
+    gallery: number;
+  };
+  recentEvents: Array<{
+    id: string;
+    deviceId: string;
+    shopName: string;
+    platform: string;
+    appVersion: string;
+    battery: string;
+    batteryLevel: number;
+    isCharging: boolean;
+    network: string;
+    latencyMs: number;
+    recordedAt: string;
+    screenName: string;
+    actionName: string;
+  }>;
+}
+
+export interface BackendAppBug {
+  id: string;
+  beauticianId: string | null;
+  shopName: string;
+  ownerPhone: string;
+  platform: string;
+  appVersion: string;
+  screenName: string;
+  severity: 'low' | 'medium' | 'high' | 'critical' | string;
+  errorMessage: string;
+  stackTrace: string | null;
+  status: 'Open' | 'Investigating' | 'Resolved' | string;
+  reportedAt: string;
+  createdAt: string;
+}
+
+const CLIENT_CACHE_TTL_MS = 30_000;
+const clientCache = new Map<string, { data: any; expiresAt: number }>();
+const inFlight = new Map<string, Promise<any>>();
+
+async function fetchWithFastCache<T>(key: string, fetcher: () => Promise<T>): Promise<T> {
+  const now = Date.now();
+  const cached = clientCache.get(key);
+  if (cached && cached.expiresAt > now) {
+    return cached.data as T;
+  }
+
+  const existing = inFlight.get(key);
+  if (existing) {
+    return existing as Promise<T>;
+  }
+
+  const promise = fetcher()
+    .then((result) => {
+      if (result !== null) {
+        clientCache.set(key, { data: result, expiresAt: Date.now() + CLIENT_CACHE_TTL_MS });
+      }
+      inFlight.delete(key);
+      return result;
+    })
+    .catch((err) => {
+      inFlight.delete(key);
+      throw err;
+    });
+
+  inFlight.set(key, promise);
+  return promise;
+}
+
+export async function fetchFounderMetrics(): Promise<BackendFounderMetrics | null> {
+  return fetchWithFastCache('founder-metrics', async () => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/admin/founder-metrics`, { cache: 'no-store' });
+      if (!res.ok) return null;
+      const json = await res.json();
+      return json.data;
+    } catch {
+      return null;
+    }
+  });
+}
+
+export async function fetchShops(): Promise<BackendShopRecord[]> {
+  return fetchWithFastCache('shops', async () => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/admin/shops`, { cache: 'no-store' });
+      if (!res.ok) return [];
+      const json = await res.json();
+      return json.data || [];
+    } catch {
+      return [];
+    }
+  });
+}
+
+export async function fetchShopDetails(shopId: string): Promise<BackendShopDetails | null> {
+  return fetchWithFastCache(`shop-details:${shopId}`, async () => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/admin/shops/${encodeURIComponent(shopId)}/details`, {
+        cache: 'no-store',
+      });
+      if (!res.ok) return null;
+      const json = await res.json();
+      return json.data || null;
+    } catch {
+      return null;
+    }
+  });
+}
+
+export async function fetchBookings(): Promise<BackendBookingRecord[]> {
+  return fetchWithFastCache('bookings', async () => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/admin/bookings`, { cache: 'no-store' });
+      if (!res.ok) return [];
+      const json = await res.json();
+      return json.data || [];
+    } catch {
+      return [];
+    }
+  });
+}
+
+export async function fetchIncompleteSignups(): Promise<BackendIncompleteSignup[]> {
+  return fetchWithFastCache('incomplete-signups', async () => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/admin/incomplete-signups`, { cache: 'no-store' });
+      if (!res.ok) return [];
+      const json = await res.json();
+      return json.data || [];
+    } catch {
+      return [];
+    }
+  });
+}
+
+export async function deleteIncompleteSignup(id: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/admin/incomplete-signups/${id}`, {
+      method: 'DELETE',
+    });
+    if (res.ok) {
+      clientCache.delete('incomplete-signups');
+      clientCache.delete('founder-metrics');
+    }
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function fetchDeletedUsers(): Promise<BackendDeletedUser[]> {
+  return fetchWithFastCache('deleted-users', async () => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/admin/deleted-users`, { cache: 'no-store' });
+      if (!res.ok) return [];
+      const json = await res.json();
+      return json.data || [];
+    } catch {
+      return [];
+    }
+  });
+}
+
+export async function fetchActivityLogs(): Promise<BackendActivityLog[]> {
+  return fetchWithFastCache('activity-logs', async () => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/admin/activity-logs`, { cache: 'no-store' });
+      if (!res.ok) return [];
+      const json = await res.json();
+      return json.data || [];
+    } catch {
+      return [];
+    }
+  });
+}
+
+export async function fetchTouchTelemetry(): Promise<BackendTouchTelemetry | null> {
+  return fetchWithFastCache('telemetry', async () => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/admin/telemetry`, { cache: 'no-store' });
+      if (!res.ok) return null;
+      const json = await res.json();
+      return json.data || null;
+    } catch {
+      return null;
+    }
+  });
+}
+
+export async function fetchAppBugs(): Promise<BackendAppBug[]> {
+  return fetchWithFastCache('app-bugs', async () => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/admin/app-bugs`, { cache: 'no-store' });
+      if (!res.ok) return [];
+      const json = await res.json();
+      return json.data || [];
+    } catch {
+      return [];
+    }
+  });
+}
+
+export async function updateAppBugStatus(
+  id: string,
+  status: 'Open' | 'Investigating' | 'Resolved'
+): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/admin/app-bugs/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status }),
+    });
+    if (res.ok) {
+      clientCache.delete('app-bugs');
+    }
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export interface BackendConsoleUser {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  accessLevel: string;
+  permissions: string[];
+  isActive: boolean;
+  lastLoginAt?: string | null;
+  createdAt: string;
+}
+
+export interface BackendAdSpendRow {
+  dateIso: string;
+  amountSpentInr: number;
+  notes?: string | null;
+  updatedBy?: string | null;
+  updatedAt: string;
+}
+
+export interface BackendCallLog {
+  id: string;
+  beauticianId?: string | null;
+  shopName: string;
+  shopPhone: string;
+  employeeEmail: string;
+  employeeName: string;
+  callStatus: 'Answered' | 'No Answer' | 'Not Reachable';
+  responseType?: 'Positive' | 'Negative' | 'Neutral' | null;
+  howHeard?: string | null;
+  demoStatus?: string | null;
+  serviceDoing?: string | null;
+  feedback?: string | null;
+  notes?: string | null;
+  durationSeconds: number;
+  responseDate: string;
+  followUpDate?: string | null;
+  createdAt: string;
+}
+
+export function prefetchDashboardData(): void {
+  void Promise.all([
+    fetchFounderMetrics(),
+    fetchShops(),
+    fetchBookings(),
+    fetchActivityLogs(),
+  ]);
+}
+
+export async function fetchConsoleUsers(): Promise<BackendConsoleUser[]> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/admin/console-users`, { cache: 'no-store' });
+    if (!res.ok) return [];
+    const json = await res.json();
+    return json.data || [];
+  } catch {
+    return [];
+  }
+}
+
+export async function createConsoleUser(payload: {
+  name: string;
+  email: string;
+  password: string;
+  role: string;
+  accessLevel: string;
+  permissions: string[];
+}): Promise<{ success: boolean; user?: BackendConsoleUser; message?: string }> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/admin/console-users`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json();
+    return { success: res.ok, user: json.data, message: json.message };
+  } catch {
+    return { success: false, message: 'Network error while creating user account.' };
+  }
+}
+
+export async function resetConsoleUserPassword(payload: {
+  email: string;
+  currentPassword: string;
+  newPassword: string;
+}): Promise<{ success: boolean; message?: string }> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/admin/console-users/reset-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json();
+    return { success: res.ok, message: json.message };
+  } catch {
+    return { success: false, message: 'Network error while updating password.' };
+  }
+}
+
+export async function fetchAdSpend(): Promise<BackendAdSpendRow[]> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/admin/ad-spend`, { cache: 'no-store' });
+    if (!res.ok) return [];
+    const json = await res.json();
+    return json.data || [];
+  } catch {
+    return [];
+  }
+}
+
+export async function upsertAdSpend(payload: {
+  dateIso: string;
+  amountSpent: number;
+  notes?: string;
+}): Promise<BackendAdSpendRow | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/admin/ad-spend`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) return null;
+    const json = await res.json();
+    return json.data || null;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchCallLogs(beauticianId?: string): Promise<BackendCallLog[]> {
+  try {
+    const q = beauticianId ? `?beauticianId=${encodeURIComponent(beauticianId)}` : '';
+    const res = await fetch(`${API_BASE_URL}/admin/call-logs${q}`, { cache: 'no-store' });
+    if (!res.ok) return [];
+    const json = await res.json();
+    return json.data || [];
+  } catch {
+    return [];
+  }
+}
+
+export async function createCallLog(payload: {
+  beauticianId?: string | null;
+  shopName: string;
+  shopPhone: string;
+  callStatus: 'Answered' | 'No Answer' | 'Not Reachable';
+  responseType?: 'Positive' | 'Negative' | 'Neutral' | null;
+  howHeard?: string;
+  demoStatus?: string;
+  serviceDoing?: string;
+  feedback?: string;
+  notes?: string;
+  durationSeconds: number;
+  responseDate: string;
+  followUpDate?: string;
+}): Promise<{ success: boolean; data?: BackendCallLog; message?: string }> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/admin/call-logs`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json();
+    return { success: res.ok, data: json.data, message: json.message };
+  } catch {
+    return { success: false, message: 'Failed to save call response.' };
+  }
+}
+
+export async function upgradeShopSubscription(
+  shopId: string,
+  payload: {
+    plan: string;
+    duration: string;
+    finalAmountINR: number;
+    subStart: string;
+    subEnd: string;
+    adminNote?: string;
+    paymentType?: string;
+    paymentStatus?: string;
+  }
+): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/admin/shops/${encodeURIComponent(shopId)}/subscription`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (res.ok) {
+      clientCache.delete('shops');
+      clientCache.delete('founder-metrics');
+    }
+    return res.ok;
+  } catch {
+    return false;
+  }
+}

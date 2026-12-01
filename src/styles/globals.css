@@ -1,0 +1,82 @@
+@import "@fontsource/dm-sans/400.css";
+@import "@fontsource/dm-sans/500.css";
+@import "@fontsource/dm-sans/600.css";
+@import "@fontsource/dm-sans/700.css";
+@import "@fontsource/dm-sans/800.css";
+@import "@fontsource/dm-sans/900.css";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Global DM Sans Typeface System */
+:root {
+  --background: #faf8f9;
+  --surface: #ffffff;
+  --foreground: #121214;
+  --muted: #52525b;
+  --hairline: rgba(18, 18, 20, 0.08);
+  --accent: #e8276b;
+  --accent-hover: #c71957;
+  --deep: #a50f45;
+  --pale-pink: #ffeef4;
+  --font-sans: "DM Sans", sans-serif;
+}
+
+::selection {
+  background: #ffe0ec;
+  color: #a50f45;
+}
+
+html,
+body,
+button,
+input,
+select,
+textarea {
+  font-family: "DM Sans", sans-serif;
+  font-optical-sizing: auto;
+}
+
+body {
+  color: var(--foreground);
+  background: var(--background);
+  font-family: "DM Sans", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  min-height: 100vh;
+  caret-color: var(--accent);
+}
+
+/* Crisp accessible keyboard focus ring matching the Shilpi ink & crimson system */
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Quiet architectural scrollbar */
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(18, 18, 20, 0.14);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(232, 39, 107, 0.45);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
