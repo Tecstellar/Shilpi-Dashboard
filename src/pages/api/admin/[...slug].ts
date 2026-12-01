@@ -46,7 +46,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   const isAllowedPatch =
     req.method === 'PATCH' &&
-    ((segments.length === 2 && segments[0] === 'app-bugs' && isIdSegment(segments[1])) ||
+    ((segments.length === 2 && (segments[0] === 'app-bugs' || segments[0] === 'shops') && isIdSegment(segments[1])) ||
       (segments.length === 3 &&
         segments[0] === 'shops' &&
         isIdSegment(segments[1]) &&
@@ -55,7 +55,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const isAllowedDelete =
     req.method === 'DELETE' &&
     segments.length === 2 &&
-    segments[0] === 'incomplete-signups' &&
+    (segments[0] === 'incomplete-signups' || segments[0] === 'shops') &&
     isIdSegment(segments[1]);
 
   if (!isAllowedGet && !isAllowedPost && !isAllowedPut && !isAllowedPatch && !isAllowedDelete) {
