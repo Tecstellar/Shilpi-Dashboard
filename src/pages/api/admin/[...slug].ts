@@ -1,7 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { verifySessionCookie } from '@/lib/adminSession';
 
-const BACKEND_URL = process.env.BACKEND_INTERNAL_URL || 'http://localhost:4000/api/v1';
+const BACKEND_URL = process.env.BACKEND_INTERNAL_URL || 'https://api.shilpiapp.tecstellar.com/api/v1';
 const ADMIN_API_KEY = process.env.ADMIN_API_KEY || '';
 
 const ALLOWED_GET_PATHS = new Set([

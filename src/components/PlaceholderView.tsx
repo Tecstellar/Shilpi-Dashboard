@@ -119,7 +119,7 @@ export const PlaceholderView: React.FC<PlaceholderViewProps> = ({ sectionId }) =
             Last Synced
           </span>
           <span className="text-xl font-bold text-[#e8276b] tabular-nums">Just Now</span>
-          <p className="text-[11px] text-[#71717a] mt-1">Direct stream from 32.237.40.95</p>
+          <p className="text-[11px] text-[#71717a] mt-1">Direct stream from api.shilpiapp.tecstellar.com</p>
         </div>
       </div>
 
