@@ -124,9 +124,9 @@ export const ADMIN_NAV_GROUPS: NavGroup[] = [
     title: 'Engagement',
     items: [
       { id: 'support', label: 'Support Desk', icon: Headphones },
-      { id: 'broadcasts', label: 'Broadcasts', icon: Radio },
+      { id: 'broadcasts', label: 'In-App Pop-ups', icon: Radio },
+      { id: 'push-notification', label: 'Push Notifications', icon: Bell },
       { id: 'scheduled-pushes', label: 'Scheduled Pushes', icon: CalendarClock },
-      { id: 'push-notification', label: 'Push Notification', icon: Bell },
     ],
   },
 ];

@@ -35,6 +35,9 @@ const ActivityLogsView = dynamic(() => import('@/components/ActivityLogsView'), 
 const UserDetailsView = dynamic(() => import('@/components/UserDetailsView'), { loading: ViewFallback });
 const PaymentHistoryView = dynamic(() => import('@/components/PaymentHistoryView'), { loading: ViewFallback });
 const ShopHealthAnalyticsView = dynamic(() => import('@/components/ShopHealthAnalyticsView'), { loading: ViewFallback });
+const InAppPopupsView = dynamic(() => import('@/components/InAppPopupsView'), { loading: ViewFallback });
+const PushBroadcastView = dynamic(() => import('@/components/PushBroadcastView'), { loading: ViewFallback });
+const SupportDeskView = dynamic(() => import('@/components/SupportDeskView'), { loading: ViewFallback });
 const PlaceholderView = dynamic(() => import('@/components/PlaceholderView'), { loading: ViewFallback });
 
 export interface ConsoleUser {
@@ -305,6 +308,14 @@ export default function ShilpiAdminDashboard() {
               <PaymentHistoryView />
             ) : activeSection === 'shop-help-analytics' ? (
               <ShopHealthAnalyticsView />
+            ) : activeSection === 'broadcasts' ? (
+              <InAppPopupsView />
+            ) : activeSection === 'push-notification' ? (
+              <PushBroadcastView defaultFilter="all" />
+            ) : activeSection === 'scheduled-pushes' ? (
+              <PushBroadcastView defaultFilter="scheduled" />
+            ) : activeSection === 'support' ? (
+              <SupportDeskView />
             ) : (
               <PlaceholderView sectionId={activeSection} />
             )}

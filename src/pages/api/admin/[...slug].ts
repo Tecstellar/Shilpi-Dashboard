@@ -4,6 +4,14 @@ import { verifySessionCookie } from '@/lib/adminSession';
 const BACKEND_URL = process.env.BACKEND_INTERNAL_URL || 'https://api.shilpiapp.tecstellar.com/api/v1';
 const ADMIN_API_KEY = process.env.ADMIN_API_KEY || '';
 
+export const config = {
+  api: {
+    bodyParser: {
+      sizeLimit: '5mb',
+    },
+  },
+};
+
 const ALLOWED_GET_PATHS = new Set([
   'bootstrap',
   'founder-metrics',
@@ -17,6 +25,8 @@ const ALLOWED_GET_PATHS = new Set([
   'console-users',
   'ad-spend',
   'call-logs',
+  'engagement/overview',
+  'support/tickets',
 ]);
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
@@ -32,6 +42,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const isAllowedGet =
     req.method === 'GET' &&
     ((segments.length === 1 && ALLOWED_GET_PATHS.has(segments[0])) ||
+      (segments.length === 2 && ALLOWED_GET_PATHS.has(path)) ||
       (segments.length === 3 &&
         segments[0] === 'shops' &&
         isIdSegment(segments[1]) &&
@@ -40,7 +51,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const isAllowedPost =
     req.method === 'POST' &&
     ((segments.length === 1 && (segments[0] === 'console-users' || segments[0] === 'call-logs')) ||
-      (segments.length === 2 && segments[0] === 'console-users' && segments[1] === 'reset-password'));
+      (segments.length === 2 && segments[0] === 'console-users' && segments[1] === 'reset-password') ||
+      (segments.length === 2 &&
+        segments[0] === 'engagement' &&
+        (segments[1] === 'upload' || segments[1] === 'popups' || segments[1] === 'broadcasts')) ||
+      (segments.length === 4 &&
+        segments[0] === 'support' &&
+        segments[1] === 'tickets' &&
+        isIdSegment(segments[2]) &&
+        segments[3] === 'reply'));
 
   const isAllowedPut =
     req.method === 'PUT' && segments.length === 1 && segments[0] === 'ad-spend';
@@ -51,13 +70,30 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       (segments.length === 3 &&
         segments[0] === 'shops' &&
         isIdSegment(segments[1]) &&
-        segments[2] === 'subscription'));
+        segments[2] === 'subscription') ||
+      (segments.length === 3 &&
+        segments[0] === 'engagement' &&
+        segments[1] === 'popups' &&
+        isIdSegment(segments[2])) ||
+      (segments.length === 4 &&
+        segments[0] === 'engagement' &&
+        segments[1] === 'broadcasts' &&
+        isIdSegment(segments[2]) &&
+        segments[3] === 'cancel') ||
+      (segments.length === 3 &&
+        segments[0] === 'support' &&
+        segments[1] === 'tickets' &&
+        isIdSegment(segments[2])));
 
   const isAllowedDelete =
     req.method === 'DELETE' &&
-    segments.length === 2 &&
-    (segments[0] === 'incomplete-signups' || segments[0] === 'shops') &&
-    isIdSegment(segments[1]);
+    ((segments.length === 2 &&
+      (segments[0] === 'incomplete-signups' || segments[0] === 'shops') &&
+      isIdSegment(segments[1])) ||
+      (segments.length === 3 &&
+        segments[0] === 'engagement' &&
+        (segments[1] === 'popups' || segments[1] === 'broadcasts') &&
+        isIdSegment(segments[2])));
 
   if (!isAllowedGet && !isAllowedPost && !isAllowedPut && !isAllowedPatch && !isAllowedDelete) {
     return res.status(403).json({ success: false, message: 'Forbidden admin proxy route or method' });
@@ -69,6 +105,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (path === 'call-logs' && req.method === 'POST') {
     bodyObj.employeeEmail = session.email;
     bodyObj.employeeName = session.name || session.email;
+  } else if ((path === 'engagement/popups' || path === 'engagement/broadcasts') && req.method === 'POST') {
+    bodyObj.createdBy = session.email;
+  } else if (path.startsWith('support/tickets/') && path.endsWith('/reply') && req.method === 'POST') {
+    bodyObj.repliedBy = session.name || session.email;
   } else if (path === 'ad-spend' && req.method === 'PUT') {
     bodyObj.updatedBy = session.email;
   } else if (path === 'console-users/reset-password' && req.method === 'POST') {
